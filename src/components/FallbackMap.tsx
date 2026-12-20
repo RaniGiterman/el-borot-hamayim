@@ -51,9 +51,9 @@ export default function FallbackMap({
       if (disposed || !ref.current) return;
       libRef.current = Lmod;
       const map = Lmod.map(ref.current, { zoomControl: false, attributionControl: true, preferCanvas: false, maxBounds: [[28.5, 32.5], [34.5, 37.5]] });
-      Lmod.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-        attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> © <a href="https://carto.com/attributions">CARTO</a>',
-        subdomains: "abcd",
+      // Keyless OpenStreetMap raster tiles, only for devices that cannot run the vector map.
+      Lmod.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
         maxZoom: 18,
       }).addTo(map);
       const b = focus ?? [34.25, 29.45, 35.9, 33.35];
@@ -123,7 +123,8 @@ export default function FallbackMap({
   }, [focus, ready]);
 
   return (
-    <div className="absolute inset-0">
+    // isolate: keeps Leaflet's own z-indexes (400+) below the app's floating bars and sheet
+    <div className="absolute inset-0 isolate z-0">
       <div ref={ref} style={{ position: "absolute", inset: 0, background: "#EFE9DE" }} aria-label="מפת שבילים" role="application" />
       {onRetry && (
         <div className="absolute left-3 z-[500] glass rounded-full ps-3 pe-1 py-1 flex items-center gap-2 text-[12px] font-bold text-slate max-w-[calc(100%-1.5rem)]" style={{ top: "var(--map-controls-top, 0.75rem)" }} role="status">
