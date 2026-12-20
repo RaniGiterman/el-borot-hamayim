@@ -354,8 +354,16 @@ async function photoFromWikipedia(titles) {
     let file = null;
     try {
       const sum = await getJson(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${title}`);
-      const f = fileFromUrl(sum.originalimage?.source);
-      if (f && !looksLikeMap(f)) file = f;
+      const src = sum.originalimage?.source;
+      const f = fileFromUrl(src);
+      if (f && !looksLikeMap(f)) {
+        // Local (non-Commons) uploads can't go through Commons' FilePath: use the article's own copy.
+        if (src && !/\/wikipedia\/commons\//.test(src)) {
+          const local = (sum.thumbnail?.source || src).split("?")[0];
+          return { url: local.replace(/\/(\d+)px-/, "/1280px-"), credit: "Wikipedia" };
+        }
+        file = f;
+      }
       if (!file) {
         const media = await getJson(`https://${lang}.wikipedia.org/api/rest_v1/page/media-list/${title}`);
         const item = (media.items || []).find((i) => i.type === "image" && /\.(jpe?g)$/i.test(i.title || "") && !looksLikeMap(i.title));
