@@ -317,6 +317,19 @@ function photoFromTags(t = {}) {
 }
 
 const strip = (h) => String(h || "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+/** File name from an upload URL — handles /thumb/ paths, "NNNpx-" prefixes and query strings. */
+function fileFromUrl(u) {
+  if (!u) return null;
+  try {
+    const parts = new URL(u).pathname.split("/").filter(Boolean);
+    const i = parts.indexOf("thumb");
+    const raw = i >= 0 ? parts[i + 3] : parts[parts.length - 1];
+    return raw ? decodeURIComponent(raw).replace(/^\d+px-/, "") : null;
+  } catch {
+    return null;
+  }
+}
+
 const looksLikeMap = (f) => /\.(svg|png|gif)$/i.test(f) || /(map|מפה|locator|location|logo|סמל|marker|sign|diagram|plan)/i.test(f);
 
 async function creditFor(file) {
@@ -341,8 +354,7 @@ async function photoFromWikipedia(titles) {
     let file = null;
     try {
       const sum = await getJson(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${title}`);
-      const orig = sum.originalimage?.source;
-      const f = orig ? decodeURIComponent(orig.split("/").pop()) : null;
+      const f = fileFromUrl(sum.originalimage?.source);
       if (f && !looksLikeMap(f)) file = f;
       if (!file) {
         const media = await getJson(`https://${lang}.wikipedia.org/api/rest_v1/page/media-list/${title}`);
