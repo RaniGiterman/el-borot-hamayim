@@ -115,8 +115,7 @@ export default function TrailPage() {
                     <button className="min-w-0 flex-1 text-start" onClick={() => s.lines.length && setSel({ trailId: trail.id, segmentId: s.id })}>
                       <div className="truncate text-[15.5px] font-semibold text-ink">{s.nameHe}</div>
                       <div className="mt-0.5 text-[13px] text-mute">
-                        {sk != null ? `${formatKm(sk)} ק״מ · ` : ""}
-                        {difficultyText(segmentDifficulty(s, trail))}
+                        {[sk != null ? `${formatKm(sk)} ק״מ` : null, segmentDifficulty(s, trail) ? difficultyText(segmentDifficulty(s, trail)) : null].filter(Boolean).join(" · ")}
                       </div>
                     </button>
                     {sc > 0 && (

@@ -317,30 +317,44 @@ function photoFromTags(t = {}) {
 }
 
 const strip = (h) => String(h || "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+const looksLikeMap = (f) => /\.(svg|png|gif)$/i.test(f) || /(map|מפה|locator|location|logo|סמל|marker|sign|diagram|plan)/i.test(f);
+
+async function creditFor(file) {
+  try {
+    const meta = await getJson(`https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=extmetadata&titles=${encodeURIComponent("File:" + file)}`);
+    const page = Object.values(meta.query?.pages ?? {})[0];
+    const md = page?.imageinfo?.[0]?.extmetadata;
+    const artist = strip(md?.Artist?.value);
+    const lic = strip(md?.LicenseShortName?.value);
+    if (artist || lic) return [artist, lic].filter(Boolean).join(" · ").slice(0, 120);
+  } catch {
+    /* generic credit */
+  }
+  return "Wikimedia Commons";
+}
+
+/** A real landscape photo from the article: its lead image, or the first photo in it that isn't a map. */
 async function photoFromWikipedia(titles) {
   for (const raw of titles) {
     const [lang, ...rest] = raw.includes(":") ? raw.split(":") : ["he", raw];
-    const title = rest.join(":");
+    const title = encodeURIComponent(rest.join(":").replace(/ /g, "_"));
+    let file = null;
     try {
-      const sum = await getJson(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, "_"))}`);
+      const sum = await getJson(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${title}`);
       const orig = sum.originalimage?.source;
-      if (!orig || /\.svg/i.test(orig)) continue;
-      const file = decodeURIComponent(orig.split("/").pop());
-      let credit = "Wikimedia Commons";
-      try {
-        const meta = await getJson(`https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=extmetadata&titles=${encodeURIComponent("File:" + file)}`);
-        const page = Object.values(meta.query?.pages ?? {})[0];
-        const md = page?.imageinfo?.[0]?.extmetadata;
-        const artist = strip(md?.Artist?.value);
-        const lic = strip(md?.LicenseShortName?.value);
-        if (artist || lic) credit = [artist, lic].filter(Boolean).join(" · ").slice(0, 120);
-      } catch {
-        /* credit stays generic */
+      const f = orig ? decodeURIComponent(orig.split("/").pop()) : null;
+      if (f && !looksLikeMap(f)) file = f;
+      if (!file) {
+        const media = await getJson(`https://${lang}.wikipedia.org/api/rest_v1/page/media-list/${title}`);
+        const item = (media.items || []).find((i) => i.type === "image" && /\.(jpe?g)$/i.test(i.title || "") && !looksLikeMap(i.title));
+        if (item) file = item.title.replace(/^(File|קובץ):/i, "");
       }
-      return { url: commonsThumb(orig, 1280) || orig, credit };
     } catch {
-      /* try the next title */
+      /* next title */
     }
+    if (!file) continue;
+    const name = file.replace(/ /g, "_");
+    return { url: `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(name)}?width=1280`, credit: await creditFor(name) };
   }
   return null;
 }
