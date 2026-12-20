@@ -6,7 +6,19 @@ const REJECT =
 const REJECT_CAT = /(^|\|)\s*(signs|road signs|trail signs|signposts|maps|maps of|plaques|memorials|monuments|memorial plaques|logos|flags|coats of arms|diagrams|information boards)\b/i;
 export const rejections = {};
 const no = (why) => ((rejections[why] = (rejections[why] || 0) + 1), null);
-const LICENCE_OK = /^(cc[ -]?by(-sa)?|cc0|public domain|pd)/i;
+const LICENCE_OK = /^(cc[ -]?by(-sa)?|cc0|public domain|pd|attribution$)/i;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Wikimedia rate-limits bursts: space requests and retry with back-off. */
+async function politeJson(getJson, url) {
+  for (let i = 0; i < 4; i++) {
+    try {
+      await sleep(250 + i * 1500);
+      return await getJson(url);
+    } catch (e) {
+      if (i === 3) throw e;
+    }
+  }
+}
 const strip = (h) => String(h || "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
 
 export function filePath(file, width) {
@@ -23,7 +35,8 @@ export async function vetCommonsFile(getJson, file, { minWidth = 900 } = {}) {
   if (REJECT.test(name.replace(/_/g, " "))) return no("name");
   let page;
   try {
-    const meta = await getJson(
+    const meta = await politeJson(
+      getJson,
       `https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=size|mime|extmetadata&titles=${encodeURIComponent("File:" + name)}`,
     );
     page = Object.values(meta.query?.pages ?? {})[0];
