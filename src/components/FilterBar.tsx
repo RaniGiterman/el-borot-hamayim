@@ -54,7 +54,7 @@ export default function FilterBar({
           onChange={(e) => set("q", e.target.value)}
           enterKeyHint="search"
         />
-        <button type="button" className="btn btn-quiet shrink-0 px-4" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <button type="button" className="btn btn-quiet bg-white/60 shrink-0 px-4" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
           סינון{n ? ` · ${n}` : ""}
         </button>
       </div>
@@ -99,9 +99,6 @@ export default function FilterBar({
               { v: "done", l: "הושלמו" },
             ]}
           />
-          <p className="text-xs text-faint leading-relaxed">
-            סינון לפי קושי ועונה כולל רק שבילים שבהם המידע פורסם במקור רשמי. סוג שטח אינו זמין עדיין כמידע מאומת ולכן אינו מוצע כסינון.
-          </p>
           <div className="flex items-center justify-between">
             <span className="text-sm text-mute">
               <span className="num">{resultCount}</span> שבילים

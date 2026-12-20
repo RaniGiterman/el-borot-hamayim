@@ -9,7 +9,7 @@ import { sortActivities } from "@/lib/rewards";
 import { heDate } from "@/lib/shareCard";
 import { useAppState } from "@/lib/store";
 
-const SOURCE_LABEL = { manual: "רישום ידני", quick: "סימון מהיר", gps: "הקלטת GPS", gpx: "ייבוא GPX" } as const;
+const SOURCE_LABEL = { manual: "טיול", quick: "סימון", gps: "טיול", gpx: "טיול" } as const;
 
 export default function JournalPage() {
   const { data } = useTrailData();
@@ -30,23 +30,17 @@ export default function JournalPage() {
 
   return (
     <div className="max-w-3xl mx-auto lg:px-8 pb-16">
-      <PageHeader eyebrow={activities.length ? `${activities.length} רשומות` : undefined} title="היומן שלי" />
+      <PageHeader title="היומן" />
       <div className="px-5 lg:px-0 flex flex-wrap gap-2.5">
-        <Link href="/journal/new" className="btn btn-primary">
+        <Link href="/journal/new" className="btn btn-accent">
           רישום טיול
-        </Link>
-        <Link href="/record" className="btn btn-quiet">
-          הקלטת GPS
-        </Link>
-        <Link href="/journal/new?import=gpx" className="btn btn-quiet">
-          ייבוא GPX
         </Link>
       </div>
 
       {!activities.length && (
-        <EmptyState title="היומן עדיין ריק" body="רשמו טיול שעשיתם, הקליטו טיול חדש, או סמנו מקטעים שהשלמתם ישירות מעמוד השביל.">
-          <Link href="/trails" className="btn btn-quiet">
-            לבחירת שביל
+        <EmptyState title="היומן עדיין ריק" body="סמנו שביל שעשיתם — מהמפה או מעמוד השביל.">
+          <Link href="/" className="btn btn-quiet bg-white/60">
+            למפה
           </Link>
         </EmptyState>
       )}
@@ -54,7 +48,7 @@ export default function JournalPage() {
       {groups.map(([month, items]) => (
         <section key={month} className="mt-9 px-5 lg:px-0">
           <h2 className="eyebrow">{new Date(`${month}-01T12:00:00`).toLocaleDateString("he-IL", { month: "long", year: "numeric" })}</h2>
-          <ul className="mt-2 divide-y hairline">
+          <ul className="mt-3 glass rounded-[24px] px-4 divide-y divide-rule/60">
             {items.map((a) => {
               const segs = a.segmentIds.map((id) => index.get(id)).filter(Boolean);
               const trailNames = [...new Set(segs.map((s) => s!.trail.nameHe))];
@@ -73,7 +67,7 @@ export default function JournalPage() {
                         {a.durationMin != null && ` · ${formatDuration(a.durationMin)}`}
                       </div>
                     </div>
-                    {pts > 0 ? (
+                    {progress.ledger.some((t) => t.activityId === a.id) ? (
                       <span className="shrink-0 flex items-center gap-1.5 text-slate">
                         <Backpack size={16} />
                         <span className="num">{pts}</span>

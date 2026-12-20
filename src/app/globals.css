@@ -2,6 +2,8 @@
 
 /* ---------- Brand palette & semantic tokens ---------- */
 @theme {
+  --color-red: #da525d; /* Eugenia Red */
+  --color-red-ink: #b43a46;
   --color-sienna: #bb7125;
   --color-sienna-ink: #8a4f15; /* AA on paper for small text */
   --color-ivory: #ebd3a2;
@@ -9,8 +11,8 @@
   --color-olive-ink: #545930;
   --color-slate: #34454c;
 
-  --color-paper: #faf6ee;
-  --color-sand: #f2eadb;
+  --color-paper: #fbf5ea;
+  --color-sand: #f4e9d4;
   --color-dune: #e6dac3;
   --color-ink: #1f2a2e;
   --color-mute: #5b676b;
@@ -27,7 +29,7 @@
 :root {
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --nav-h: 64px;
+  --nav-h: 62px;
   color-scheme: light;
 }
 
@@ -97,8 +99,12 @@ h3,
   background: #2a383e;
 }
 .btn-accent {
-  background: var(--color-sienna);
+  background: var(--color-red);
   color: #fff;
+  box-shadow: 0 6px 18px rgba(218, 82, 93, 0.32);
+}
+.btn-accent:hover {
+  background: #cf4653;
 }
 .btn-quiet {
   background: transparent;
@@ -119,8 +125,8 @@ h3,
   width: 100%;
   min-height: 46px;
   border-radius: 14px;
-  background: #fff;
-  box-shadow: inset 0 0 0 1px var(--color-rule);
+  background: rgba(255, 255, 255, 0.78);
+  box-shadow: inset 0 0 0 1px rgba(52, 69, 76, 0.1);
   padding: 0.6rem 0.9rem;
   font-size: 16px; /* prevents iOS zoom */
   color: var(--color-ink);
@@ -159,8 +165,56 @@ h3,
   white-space: nowrap;
 }
 .chip[aria-pressed="true"] {
-  background: var(--color-slate);
-  color: var(--color-paper);
+  background: var(--color-red);
+  color: #fff;
+}
+
+/* ---------- Liquid glass ---------- */
+.glass {
+  background: rgba(255, 251, 244, 0.62);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  backdrop-filter: blur(24px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow:
+    0 10px 34px rgba(31, 42, 46, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.25);
+}
+.glass-dark {
+  background: rgba(24, 32, 36, 0.34);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+.glass-sheet {
+  background: rgba(251, 245, 234, 0.82);
+  -webkit-backdrop-filter: blur(30px) saturate(190%);
+  backdrop-filter: blur(30px) saturate(190%);
+  border-top: 1px solid rgba(255, 255, 255, 0.8);
+}
+
+/* Israeli trail blaze: white · colour · white */
+.blaze {
+  background: linear-gradient(to bottom, #fff 0 33%, var(--blaze, var(--color-red)) 33% 67%, #fff 67% 100%);
+}
+
+/* ---------- Splash ---------- */
+@keyframes ripple {
+  0% { transform: scale(0.2); opacity: 0.9; }
+  100% { transform: scale(2.6); opacity: 0; }
+}
+@keyframes drop {
+  0% { transform: translateY(-140px) scale(0.6); opacity: 0; }
+  55% { opacity: 1; }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+@keyframes splash-out {
+  to { opacity: 0; transform: scale(1.06); visibility: hidden; }
+}
+@keyframes word-in {
+  from { opacity: 0; transform: translateY(14px); filter: blur(6px); }
+  to { opacity: 1; transform: none; filter: none; }
 }
 
 .hairline {

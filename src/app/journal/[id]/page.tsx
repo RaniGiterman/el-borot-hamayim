@@ -45,7 +45,7 @@ function ActivityView() {
   }, [segs, trails, a]);
   const focus: BBox | null = useMemo(() => bboxOf(trackLL ? [trackLL] : segLines) as BBox | null, [trackLL, segLines]);
 
-  const segKm = segs.reduce((s, x) => s + (segmentKm(x.seg) ?? 0), 0);
+  const segKm = segs.reduce((s, x) => s + (segmentKm(x.seg, x.trail) ?? 0), 0);
   const distance = a?.distanceKm ?? (a?.track ? +trackDistanceKm(a.track).toFixed(2) : segKm || null);
   const elev = segs.length === 1 ? segmentElevationGain(segs[0].seg, segs[0].trail) : null;
 

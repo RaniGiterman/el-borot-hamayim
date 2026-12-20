@@ -55,7 +55,7 @@ export default function SegmentPicker({
           return (
             <li key={t.id}>
               {t.segments.length === 1 ? (
-                <Row label={t.nameHe} sub={`${formatKm(segmentKm(t.segments[0]))} ק״מ`} on={selected.has(t.segments[0].id)} done={completed.has(t.segments[0].id)} onClick={() => toggle(t.segments[0].id)} />
+                <Row label={t.nameHe} sub={`${formatKm(segmentKm(t.segments[0], t))} ק״מ`} on={selected.has(t.segments[0].id)} done={completed.has(t.segments[0].id)} onClick={() => toggle(t.segments[0].id)} />
               ) : (
                 <>
                   <button type="button" className="w-full flex justify-between items-center px-4 py-3 text-start font-display text-slate" onClick={() => setOpen(open === t.id ? null : t.id)} aria-expanded={isOpen}>
@@ -69,7 +69,7 @@ export default function SegmentPicker({
                           <Row
                             indent
                             label={`${s.n}. ${s.nameHe}`}
-                            sub={segmentKm(s) != null ? `${formatKm(segmentKm(s))} ק״מ` : "אורך לא פורסם"}
+                            sub={segmentKm(s, t) != null ? `${formatKm(segmentKm(s, t))} ק״מ` : ""}
                             on={selected.has(s.id)}
                             done={completed.has(s.id)}
                             onClick={() => toggle(s.id)}

@@ -98,11 +98,11 @@ export function computeAchievements(trails: Trail[], acts: Activity[], p: Progre
       progress: pct(visited.length, regionsInData.size),
     },
     {
-      id: "gps",
-      title: "צעד אחר צעד",
-      description: "טיול ראשון שתועד בהקלטת GPS או בייבוא GPX",
-      earned: acts.some((a) => a.source === "gps" || a.source === "gpx"),
-      progress: acts.some((a) => a.source === "gps" || a.source === "gpx") ? 1 : 0,
+      id: "trails5",
+      title: "חמישה שבילים",
+      description: "מסלולים בחמישה שבילים שונים",
+      earned: new Set(p.ledger.map((t) => t.trailId)).size >= 5,
+      progress: pct(new Set(p.ledger.map((t) => t.trailId)).size, 5),
     },
   ];
   return list;

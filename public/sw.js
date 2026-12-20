@@ -1,6 +1,6 @@
 /* אל בורות המים — service worker: app shell + trail data offline. Personal data lives in localStorage/IndexedDB. */
-const V = "ebh-v1";
-const SHELL = ["/", "/trails", "/journal", "/profile", "/record", "/about", "/manifest.webmanifest", "/icons/icon-192.png"];
+const V = "ebh-v2";
+const SHELL = ["/", "/trails", "/journal", "/profile", "/manifest.webmanifest", "/icons/icon-192.png"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL).catch(() => {})).then(() => self.skipWaiting()));
 });

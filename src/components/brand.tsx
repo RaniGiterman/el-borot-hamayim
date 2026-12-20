@@ -16,7 +16,7 @@ export function LogoMark({ size = 40, animated = false, className = "" }: { size
       <path d="M32.6 13c10.5.3 18.4 8.6 18.2 19.1-.2 10.4-8.6 18.7-19 18.5-10.2-.2-17.9-8.9-17.6-19.1.3-10.3 8.2-18.8 18.4-18.5Z" fill="none" stroke="#EBD3A2" strokeOpacity=".55" strokeWidth="1.3" style={draw(0.25)} />
       <path d="M31.6 19.6c7.2-.3 12.9 5.3 12.8 12.6 0 7-5.6 12.3-12.6 12.2-6.9-.1-12.2-5.7-12-12.5.2-6.6 5.3-12 11.8-12.3Z" fill="none" stroke="#EBD3A2" strokeOpacity=".8" strokeWidth="1.3" style={draw(0.4)} />
       <ellipse cx="32" cy="32.2" rx="6.2" ry="5.8" fill="#EBD3A2" />
-      <path d="M14 58c4-6 4.5-10.5 9.5-13.5 4.5-2.7 6.8-6.2 8.5-12.3" fill="none" stroke="#BB7125" strokeWidth="2.6" strokeLinecap="round" style={draw(0.7, 60)} />
+      <path d="M14 58c4-6 4.5-10.5 9.5-13.5 4.5-2.7 6.8-6.2 8.5-12.3" fill="none" stroke="#DA525D" strokeWidth="3.2" strokeLinecap="round" style={draw(0.7, 60)} />
     </svg>
   );
 }

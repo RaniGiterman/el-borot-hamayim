@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import type { Activity, Region, Trail, TrailData } from "./types";
+import { getGeo, useGeoVersion } from "./geometry";
+import type { Activity, LocalRoute, Region, Trail, TrailData } from "./types";
 import { buildLedger, type RewardTx, type SegmentIndexEntry, segmentKm } from "./rewards";
 
 let cache: TrailData | null = null;
@@ -20,9 +21,63 @@ export function loadTrails(): Promise<TrailData> {
   return inflight;
 }
 
+export function regionOfPoint([lon, lat]: [number, number]): Region {
+  if (lat > 32.7 && lon > 35.62) return "golan";
+  if (lat > 32.75) return "galilee";
+  if (lat > 32.3 && lon >= 35.05) return "valleys";
+  if (lat > 31.85 && lon < 35.05) return "coast";
+  if (lat > 31.6 && lon >= 35.0) return "jerusalem";
+  if (lat > 31.15) return "shfela";
+  if (lat > 30.0) return "negev";
+  return "arava";
+}
+
+export function localToTrail(l: LocalRoute): Trail {
+  const g = getGeo(l.id);
+  const km = g?.km ?? l.km;
+  return {
+    id: `osm-${l.id}`,
+    nameHe: l.n,
+    nameEn: l.en,
+    kind: "local",
+    curated: false,
+    region: regionOfPoint(l.c),
+    official: { distanceKm: null, circular: l.rt ? true : null },
+    sources: [],
+    safety: null,
+    osm: { id: l.id, name: l.n, network: "lwn" },
+    computedKm: km,
+    bbox: g?.bbox ?? null,
+    lines: g?.lines ?? [],
+    segmentsNote: null,
+    segments: [
+      {
+        id: `osm-${l.id}-1`,
+        n: 1,
+        nameHe: "המסלול כולו",
+        difficulty: null,
+        difficultyNote: null,
+        officialKm: null,
+        computedKm: km,
+        lines: g?.lines ?? [],
+        bbox: g?.bbox ?? null,
+        geometrySource: g ? "osm-relation" : null,
+      },
+    ],
+    verifiedAt: "",
+    start: g?.lines[0]?.[0] ?? null,
+    center: l.c,
+    photo: l.img ? { url: l.img, credit: "Wikimedia Commons" } : null,
+    lazy: true,
+    colour: l.col,
+  };
+}
+
+/** All trails: long-distance/regional with full geometry, plus every marked local route. */
 export function useTrailData() {
   const [data, setData] = useState<TrailData | null>(cache);
   const [error, setError] = useState<string | null>(null);
+  const geoVersion = useGeoVersion();
   useEffect(() => {
     if (cache) return;
     let alive = true;
@@ -33,7 +88,14 @@ export function useTrailData() {
       alive = false;
     };
   }, []);
-  return { data, error, loading: !data && !error };
+  const merged = useMemo<TrailData | null>(() => {
+    if (!data) return null;
+    const main = data.trails.map((t) => ({ ...t, start: t.start ?? t.lines[0]?.[0] ?? null }));
+    return { ...data, trails: [...main, ...(data.local ?? []).map(localToTrail)] };
+    // geoVersion re-merges when a route's line finishes loading
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, geoVersion]);
+  return { data: merged, error, loading: !data && !error };
 }
 
 export function buildIndex(trails: Trail[]): Map<string, SegmentIndexEntry> {
@@ -78,7 +140,7 @@ export function computeProgress(trails: Trail[], activities: Activity[]): Progre
       km = 0,
       totalKm = 0;
     for (const s of t.segments) {
-      const k = segmentKm(s) ?? 0;
+      const k = segmentKm(s, t) ?? 0;
       totalKm += k;
       if (completedSegments.has(s.id)) {
         done++;

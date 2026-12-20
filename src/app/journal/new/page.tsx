@@ -4,7 +4,6 @@ import { Suspense, useMemo, useState } from "react";
 import ActivityForm, { emptyDraft, type ActivityDraft } from "@/components/ActivityForm";
 import { PageHeader } from "@/components/bits";
 import { useProgress, useTrailData } from "@/lib/data";
-import { DRAFT_KEY } from "@/lib/draft";
 import { actions, useAppState } from "@/lib/store";
 
 
@@ -20,17 +19,6 @@ function NewActivity() {
     const d = emptyDraft();
     const segs = sp.get("segments");
     if (segs) d.segmentIds = segs.split(",").filter(Boolean);
-    if (sp.get("from") === "record" && typeof window !== "undefined") {
-      try {
-        const raw = sessionStorage.getItem(DRAFT_KEY);
-        if (raw) {
-          const r = JSON.parse(raw);
-          Object.assign(d, { track: r.track, durationMin: r.durationMin, distanceKm: r.distanceKm, date: r.date, source: "gps" });
-        }
-      } catch {
-        /* ignore */
-      }
-    }
     return d;
   });
 
@@ -38,8 +26,7 @@ function NewActivity() {
 
   return (
     <div className="max-w-2xl mx-auto lg:px-8 pb-24">
-      <PageHeader eyebrow="היומן שלי" title={initial.source === "gps" ? "שמירת ההקלטה" : "רישום טיול"} />
-      {sp.get("import") === "gpx" && <p className="px-5 lg:px-0 -mt-2 mb-5 text-mute">בחרו קובץ GPX בתחתית הטופס — המקטעים שהמסלול עובר בהם יוצעו אוטומטית.</p>}
+      <PageHeader title="רישום טיול" />
       <div className="px-5 lg:px-0">
         <ActivityForm
           trails={trails}
@@ -50,7 +37,6 @@ function NewActivity() {
           onCancel={() => router.back()}
           onSubmit={(d) => {
             const a = actions.addActivity(d);
-            sessionStorage.removeItem(DRAFT_KEY);
             router.replace(`/journal/${a.id}?new=1`);
           }}
         />

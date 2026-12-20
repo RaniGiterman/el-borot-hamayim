@@ -1,14 +1,14 @@
 "use client";
 import Link from "next/link";
-import { useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 import { PageHeader, ProgressBar, TrailMap } from "@/components/bits";
 import { Backpack, LogoMark } from "@/components/brand";
 import { computeAchievements } from "@/lib/achievements";
 import { REGION_LABEL, useProgress, useTrailData } from "@/lib/data";
 import { formatKm, trackDistanceKm } from "@/lib/geo";
 import { heDate } from "@/lib/shareCard";
-import { actions, useAppState } from "@/lib/store";
-import { supabaseConfigured } from "@/lib/supabase";
+import { segmentKm } from "@/lib/rewards";
+import { useAppState } from "@/lib/store";
 import type { Activity, Region } from "@/lib/types";
 
 function activityKm(a: Activity, segKm: (id: string) => number) {
@@ -19,18 +19,14 @@ function activityKm(a: Activity, segKm: (id: string) => number) {
 
 export default function ProfilePage() {
   const { data } = useTrailData();
-  const state = useAppState();
-  const { activities, profileName } = state;
+  const { activities } = useAppState();
   const trails = useMemo(() => data?.trails ?? [], [data]);
   const p = useProgress(trails, activities);
   const achievements = useMemo(() => computeAchievements(trails, activities, p), [trails, activities, p]);
-  const [editingName, setEditingName] = useState(false);
-  const [importMsg, setImportMsg] = useState<string | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
 
   const segKmMap = useMemo(() => {
     const m = new Map<string, number>();
-    for (const t of trails) for (const s of t.segments) m.set(s.id, s.officialKm ?? s.computedKm ?? 0);
+    for (const t of trails) for (const s of t.segments) m.set(s.id, segmentKm(s, t) ?? 0);
     return m;
   }, [trails]);
   const segKm = (id: string) => segKmMap.get(id) ?? 0;
@@ -97,41 +93,12 @@ export default function ProfilePage() {
   const doneTrails = useMemo(() => trails.filter((t) => t.segments.some((s) => p.completedSegments.has(s.id))), [trails, p]);
   const earned = achievements.filter((a) => a.earned).length;
 
-  function exportData() {
-    const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `el-borot-hamayim-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  }
-  async function importData(f: File | undefined) {
-    if (!f) return;
-    try {
-      const raw = JSON.parse(await f.text());
-      if (!raw || !Array.isArray(raw.activities)) throw new Error();
-      actions.importAll(raw);
-      setImportMsg(`יובאו ${raw.activities.length} רשומות.`);
-    } catch {
-      setImportMsg("הקובץ אינו גיבוי תקין של אל בורות המים.");
-    }
-  }
-
   return (
     <div className="max-w-5xl mx-auto lg:px-8 pb-20">
-      <PageHeader eyebrow="דרכון טיולים" title={profileName || "הפרופיל שלי"}>
-        <button className="text-sm font-bold text-mute" onClick={() => setEditingName((x) => !x)}>
-          {editingName ? "סיום" : "עריכת שם"}
-        </button>
-      </PageHeader>
-      {editingName && (
-        <div className="px-5 lg:px-0 -mt-2 mb-4 max-w-sm">
-          <input className="field" aria-label="שם" value={profileName} onChange={(e) => actions.setName(e.target.value)} maxLength={60} autoFocus />
-        </div>
-      )}
+      <PageHeader title="הדרכון שלי" />
 
       {/* Passport header */}
-      <section className="mx-5 lg:mx-0 rounded-[26px] bg-slate text-paper px-6 py-7 sm:px-9 sm:py-9 relative overflow-hidden">
+      <section className="mx-4 lg:mx-0 rounded-[30px] text-paper px-6 py-7 sm:px-9 sm:py-9 relative overflow-hidden shadow-[0_18px_40px_rgba(52,69,76,.28)]" style={{ background: "radial-gradient(140% 120% at 100% 0%, #4a626b 0%, #34454C 45%, #263439 100%)" }}>
         <div className="absolute -left-10 -top-10 opacity-[0.12]">
           <LogoMark size={260} />
         </div>
@@ -292,49 +259,6 @@ export default function ProfilePage() {
         </div>
       </section>
 
-      {/* Settings */}
-      <section className="mt-16 px-5 lg:px-0 border-t hairline pt-8 grid gap-6 sm:grid-cols-2">
-        <div>
-          <h2 className="text-xl text-slate">חשבון וסנכרון</h2>
-          <p className="mt-2 text-sm text-mute leading-relaxed">
-            {supabaseConfigured ? "התחברו כדי לגבות את היומן ולסנכרן בין מכשירים." : "מצב מקומי: היומן נשמר במכשיר זה בלבד. אפשר לגבות לקובץ ולשחזר."}
-          </p>
-          <div className="mt-4 flex flex-wrap gap-2.5">
-            {supabaseConfigured && (
-              <Link className="btn btn-primary" href="/profile/account">
-                התחברות וסנכרון
-              </Link>
-            )}
-            <button className="btn btn-quiet" onClick={exportData}>
-              גיבוי לקובץ
-            </button>
-            <button className="btn btn-quiet" onClick={() => fileRef.current?.click()}>
-              שחזור מגיבוי
-            </button>
-            <input ref={fileRef} type="file" accept="application/json" className="sr-only" onChange={(e) => importData(e.target.files?.[0])} />
-          </div>
-          {importMsg && (
-            <p className="mt-2 text-sm text-mute" role="status">
-              {importMsg}
-            </p>
-          )}
-        </div>
-        <div>
-          <h2 className="text-xl text-slate">על האפליקציה</h2>
-          <ul className="mt-2 space-y-1.5 text-sm">
-            <li>
-              <Link className="link" href="/about">
-                מקורות הנתונים ושיטת הניקוד
-              </Link>
-            </li>
-            <li>
-              <button className="link" onClick={() => actions.resetOnboarding()}>
-                הצגת מסך הפתיחה שוב
-              </button>
-            </li>
-          </ul>
-        </div>
-      </section>
     </div>
   );
 }

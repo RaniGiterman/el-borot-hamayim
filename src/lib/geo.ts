@@ -167,3 +167,69 @@ export function parseGpx(xml: string): TrackPoint[] {
   if (pts.length < 2) throw new Error("לא נמצאו נקודות מסלול בקובץ");
   return pts;
 }
+
+const sameP = (a: [number, number], b: [number, number]) => a[0] === b[0] && a[1] === b[1];
+
+/** Join polylines that share endpoints into longer chains. */
+export function chainLines(ways: [number, number][][]): [number, number][][] {
+  const pool = ways.filter((w) => w.length > 1).map((w) => w.slice());
+  const out: [number, number][][] = [];
+  while (pool.length) {
+    let cur = pool.shift()!;
+    let grown = true;
+    while (grown) {
+      grown = false;
+      for (let i = 0; i < pool.length; i++) {
+        const w = pool[i];
+        const h = cur[0],
+          t = cur[cur.length - 1];
+        if (sameP(t, w[0])) cur = cur.concat(w.slice(1));
+        else if (sameP(t, w[w.length - 1])) cur = cur.concat(w.slice(0, -1).reverse());
+        else if (sameP(h, w[w.length - 1])) cur = w.concat(cur.slice(1));
+        else if (sameP(h, w[0])) cur = w.slice().reverse().concat(cur.slice(1));
+        else continue;
+        pool.splice(i, 1);
+        grown = true;
+        break;
+      }
+    }
+    out.push(cur);
+  }
+  return out;
+}
+
+/** Douglas–Peucker simplification on lon/lat (tolerance in degrees). */
+export function simplifyLine(pts: [number, number][], tol = 0.00008): [number, number][] {
+  if (pts.length < 3) return pts;
+  const keep = new Uint8Array(pts.length);
+  keep[0] = keep[pts.length - 1] = 1;
+  const stack: [number, number][] = [[0, pts.length - 1]];
+  const k = Math.cos((31.5 * Math.PI) / 180);
+  while (stack.length) {
+    const [s, e] = stack.pop()!;
+    let max = 0,
+      idx = -1;
+    const x1 = pts[s][0] * k,
+      y1 = pts[s][1],
+      x2 = pts[e][0] * k,
+      y2 = pts[e][1];
+    const dx = x2 - x1,
+      dy = y2 - y1,
+      L = dx * dx + dy * dy || 1e-18;
+    for (let i = s + 1; i < e; i++) {
+      const px = pts[i][0] * k,
+        py = pts[i][1];
+      const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / L));
+      const d = Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+      if (d > max) {
+        max = d;
+        idx = i;
+      }
+    }
+    if (max > tol && idx > 0) {
+      keep[idx] = 1;
+      stack.push([s, idx], [idx, e]);
+    }
+  }
+  return pts.filter((_, i) => keep[i]).map(([x, y]) => [+x.toFixed(5), +y.toFixed(5)] as [number, number]);
+}

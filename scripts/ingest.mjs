@@ -287,6 +287,83 @@ function pack(lines) {
 
 const norm = (s) => (s || "").replace(/["״׳'\-–]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
 
+const LOCAL_QUERY = `[out:json][timeout:180];
+area["ISO3166-1"="IL"][admin_level=2]->.il;
+rel(area.il)["type"="route"]["route"~"^(hiking|foot)$"]["name"];
+out tags center;`;
+
+const PHOTO_KEYS = ["wikipedia", "wikidata", "image", "wikimedia_commons"];
+function photoTags(t = {}) {
+  const o = {};
+  for (const k of PHOTO_KEYS) if (t[k]) o[k] = t[k];
+  return Object.keys(o).length ? o : undefined;
+}
+
+function commonsThumb(url, width = 1280) {
+  const m = url.match(/^https?:\/\/upload\.wikimedia\.org\/wikipedia\/commons\/(?!thumb\/)([0-9a-f])\/([0-9a-f]{2})\/([^/?#]+)$/);
+  if (!m) return url.startsWith("https://upload.wikimedia.org/") ? url : null;
+  return `https://upload.wikimedia.org/wikipedia/commons/thumb/${m[1]}/${m[2]}/${m[3]}/${width}px-${m[3]}`;
+}
+
+function photoFromTags(t = {}) {
+  if (t.image && /^https?:\/\/upload\.wikimedia\.org\//.test(t.image)) {
+    const url = commonsThumb(t.image, 800);
+    if (url) return { url, credit: "Wikimedia Commons" };
+  }
+  if (t.wikimedia_commons && /^File:/i.test(t.wikimedia_commons))
+    return { url: `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(t.wikimedia_commons.slice(5))}?width=800`, credit: "Wikimedia Commons" };
+  return null;
+}
+
+const strip = (h) => String(h || "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+async function photoFromWikipedia(titles) {
+  for (const raw of titles) {
+    const [lang, ...rest] = raw.includes(":") ? raw.split(":") : ["he", raw];
+    const title = rest.join(":");
+    try {
+      const sum = await getJson(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, "_"))}`);
+      const orig = sum.originalimage?.source;
+      if (!orig || /\.svg/i.test(orig)) continue;
+      const file = decodeURIComponent(orig.split("/").pop());
+      let credit = "Wikimedia Commons";
+      try {
+        const meta = await getJson(`https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=extmetadata&titles=${encodeURIComponent("File:" + file)}`);
+        const page = Object.values(meta.query?.pages ?? {})[0];
+        const md = page?.imageinfo?.[0]?.extmetadata;
+        const artist = strip(md?.Artist?.value);
+        const lic = strip(md?.LicenseShortName?.value);
+        if (artist || lic) credit = [artist, lic].filter(Boolean).join(" · ").slice(0, 120);
+      } catch {
+        /* credit stays generic */
+      }
+      return { url: commonsThumb(orig, 1280) || orig, credit };
+    } catch {
+      /* try the next title */
+    }
+  }
+  return null;
+}
+
+function localEntry(e) {
+  const t = e.tags || {};
+  const name = t["name:he"] || t.name;
+  const c = e.center;
+  if (!name || !c) return null;
+  if (c.lat < 29.3 || c.lat > 33.5 || c.lon < 34.1 || c.lon > 36) return null;
+  const km = parseFloat(String(t.distance || "").replace(",", "."));
+  const col = t.colour || String(t["osmc:symbol"] || "").split(":")[0] || null;
+  return {
+    id: e.id,
+    n: name.slice(0, 80),
+    en: t["name:en"] ? t["name:en"].slice(0, 80) : null,
+    c: [+c.lon.toFixed(5), +c.lat.toFixed(5)],
+    km: Number.isFinite(km) && km > 0 && km < 400 ? +km.toFixed(1) : null,
+    col: col && /^[a-z]+$|^#[0-9a-f]{3,6}$/i.test(col) ? col.toLowerCase() : null,
+    rt: t.roundtrip === "yes" ? 1 : 0,
+    img: photoFromTags(t)?.url ?? null,
+  };
+}
+
 async function main() {
   const started = Date.now();
   const report = {
@@ -388,7 +465,7 @@ async function main() {
         return [t.name, t["name:he"], t["name:en"]].some((n) => n && names.some((x) => norm(n).includes(x)));
       });
     }
-    const osm = rel ? { id: rel.id, name: rel.tags?.name ?? null, network: rel.tags?.network ?? null } : null;
+    const osm = rel ? { id: rel.id, name: rel.tags?.name ?? null, network: rel.tags?.network ?? null, tags: photoTags(rel.tags) } : null;
     if (rel) { used.add(rel.id); childRels(rel).forEach((k) => used.add(k.id)); }
 
     const geo = rel ? pack(linesDeep(rel)) : { computedKm: null, lines: [], bbox: null };
@@ -442,6 +519,7 @@ async function main() {
       segmentsNote: c.official.segmentsNote ?? null,
       segments,
       verifiedAt: CATALOG.verifiedAt,
+      wikipedia: c.wikipedia ?? [],
     });
   }
 
@@ -472,7 +550,7 @@ async function main() {
         start: t.from || null, end: t.to || null, marking: t["osmc:symbol"] || null, durationNote: null },
       sources: [{ label: `OpenStreetMap relation ${rel.id}`, url: `https://www.openstreetmap.org/relation/${rel.id}` }],
       safety: null,
-      osm: { id: rel.id, name: t.name ?? null, network: t.network ?? null },
+      osm: { id: rel.id, name: t.name ?? null, network: t.network ?? null, tags: photoTags(t) },
       computedKm: geo.computedKm, bbox: geo.bbox, lines: geo.lines, segmentsNote: null, segments,
       verifiedAt: report.generatedAt.slice(0, 10),
     });
@@ -481,28 +559,56 @@ async function main() {
   report.routes = trails.filter((t) => t.lines.length).length;
   report.segments = trails.reduce((a, t) => a + t.segments.length, 0);
   report.segmentsWithGeometry = trails.reduce((a, t) => a + t.segments.filter((s) => s.lines.length).length, 0);
-  report.durationMs = Date.now() - started;
 
   await fs.mkdir(OUT_DIR, { recursive: true });
   // Last verified import, committed to the repo. Used when a fresh import is worse (public servers down or busy).
-  const snapshot = await fs.readFile(path.join(ROOT, "data", "snapshot", "trails.json"), "utf8").then(JSON.parse).catch(() => null);
+  const snapDir = path.join(ROOT, "data", "snapshot");
+  const snapshot = await fs.readFile(path.join(snapDir, "trails.json"), "utf8").then(JSON.parse).catch(() => null);
+  let finalTrails = trails;
+  let finalReport = report;
   if (snapshot && !snapshot.demo && snapshot.report?.ok && (!report.ok || report.routes < snapshot.report.routes)) {
-    console.warn(`[ingest] fresh import (${report.routes} routes) is weaker than the snapshot (${snapshot.report.routes}) — using the snapshot from ${snapshot.report.generatedAt}.`);
-    // Re-apply the current catalog's official facts to the snapshot geometry.
-    const byId = new Map(trails.map((t) => [t.id, t]));
-    snapshot.trails = snapshot.trails.map((t) => {
-      const fresh = byId.get(t.id);
-      t = { ...t, region: t.bbox ? regionOf(t.bbox) : t.region };
-      return fresh && fresh.curated ? { ...t, official: fresh.official, sources: fresh.sources, safety: fresh.safety, segmentsNote: fresh.segmentsNote, verifiedAt: fresh.verifiedAt } : t;
+    console.warn(`[ingest] fresh import (${report.routes} routes) is weaker than the snapshot (${snapshot.report.routes}) — using the snapshot.`);
+    const fresh = new Map(trails.map((t) => [t.id, t]));
+    finalTrails = snapshot.trails.map((t) => {
+      const f = fresh.get(t.id);
+      t = { ...t, region: t.bbox ? regionOf(t.bbox) : t.region, osm: t.osm ? { ...t.osm, tags: f?.osm?.tags ?? t.osm.tags } : t.osm };
+      return f && f.curated ? { ...t, official: f.official, sources: f.sources, safety: f.safety, segmentsNote: f.segmentsNote, verifiedAt: f.verifiedAt, wikipedia: f.wikipedia } : t;
     });
-    snapshot.report = { ...snapshot.report, servedFromSnapshot: true, lastAttempt: { at: report.generatedAt, error: report.error, routes: report.routes } };
-    await fs.writeFile(path.join(OUT_DIR, "trails.json"), JSON.stringify(snapshot));
-    await fs.writeFile(path.join(OUT_DIR, "ingest-report.json"), JSON.stringify(snapshot.report, null, 2));
-    return;
+    finalReport = { ...snapshot.report, servedFromSnapshot: true, lastAttempt: { at: report.generatedAt, error: report.error, routes: report.routes } };
   }
-  await fs.writeFile(path.join(OUT_DIR, "trails.json"), JSON.stringify({ demo: false, report, trails }));
-  await fs.writeFile(path.join(OUT_DIR, "ingest-report.json"), JSON.stringify(report, null, 2));
-  console.log(`[ingest] ok=${report.ok} relations=${report.osmRelations} routes=${report.routes} segments=${report.segments} (with geometry ${report.segmentsWithGeometry})`);
+  for (const t of finalTrails) t.start = t.lines?.[0]?.[0] ?? null;
+
+  // 3) Every other named, marked hiking route in Israel — point + metadata; geometry loads on demand in the app.
+  const mainOsmIds = new Set();
+  for (const t of finalTrails) if (t.osm?.id) mainOsmIds.add(t.osm.id);
+  for (const e of elements) mainOsmIds.add(e.id);
+  let local = null;
+  try {
+    const { json } = await overpass(LOCAL_QUERY, { attempts: 2 });
+    local = json.elements.map(localEntry).filter((x) => x && !mainOsmIds.has(x.id));
+    if (local.length < 50) local = null; // implausibly small: a broken mirror
+  } catch (e) {
+    console.warn(`[ingest] local routes: ${e.message}`);
+  }
+  if (local) await fs.writeFile(path.join(OUT_DIR, "local-fresh.json"), JSON.stringify(local));
+  else {
+    local = await fs.readFile(path.join(snapDir, "local.json"), "utf8").then(JSON.parse).catch(() => []);
+    finalReport.localFromSnapshot = true;
+  }
+  finalReport.localRoutes = local.length;
+
+  // 4) Real photos: Wikipedia / Wikimedia Commons only (licensed, credited).
+  for (const t of finalTrails) {
+    const titles = [...(t.wikipedia ?? []), ...(CATALOG.extraPhotos?.[String(t.osm?.id)] ?? [])];
+    if (t.osm?.tags?.wikipedia) titles.unshift(t.osm.tags.wikipedia);
+    t.photo = (await photoFromWikipedia(titles)) || photoFromTags(t.osm?.tags);
+  }
+  finalReport.photos = finalTrails.filter((t) => t.photo).length;
+  finalReport.durationMs = Date.now() - started;
+
+  await fs.writeFile(path.join(OUT_DIR, "trails.json"), JSON.stringify({ demo: false, report: finalReport, trails: finalTrails, local }));
+  await fs.writeFile(path.join(OUT_DIR, "ingest-report.json"), JSON.stringify(finalReport, null, 2));
+  console.log(`[ingest] routes=${finalReport.routes} local=${local.length} photos=${finalReport.photos} snapshot=${!!finalReport.servedFromSnapshot}`);
 }
 
 await main();

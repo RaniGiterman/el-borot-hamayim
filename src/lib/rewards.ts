@@ -34,8 +34,18 @@ export const DIFFICULTY_LABEL: Record<Difficulty, string> = {
 export const ELEVATION_POINTS_PER_100M = 5;
 export const ELEVATION_CAP = 50;
 
-export function segmentKm(seg: Segment): number | null {
-  return seg.officialKm ?? seg.computedKm ?? null;
+/**
+ * Segment length: official, else measured on its geometry, else (when only the
+ * trail total is published) an even share of what remains of the trail total.
+ */
+export function segmentKm(seg: Segment, trail?: Trail): number | null {
+  const own = seg.officialKm ?? seg.computedKm ?? null;
+  if (own != null || !trail) return own;
+  const total = trail.official.distanceKm ?? trail.computedKm ?? null;
+  if (total == null) return null;
+  const known = trail.segments.reduce((a, s) => a + (s.officialKm ?? s.computedKm ?? 0), 0);
+  const unknown = trail.segments.filter((s) => (s.officialKm ?? s.computedKm) == null).length;
+  return unknown ? Math.max(0, +((total - known) / unknown).toFixed(1)) : null;
 }
 
 export function segmentDifficulty(seg: Segment, trail?: Trail): Difficulty | null {
@@ -100,7 +110,7 @@ export function buildLedger(acts: Activity[], index: Map<string, SegmentIndexEnt
       const entry = index.get(sid);
       if (!entry) continue; // segment no longer in catalog — kept in journal, no reward
       const br = scoreSegment(
-        segmentKm(entry.seg),
+        segmentKm(entry.seg, entry.trail),
         segmentDifficulty(entry.seg, entry.trail),
         segmentElevationGain(entry.seg, entry.trail),
       );

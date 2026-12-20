@@ -50,7 +50,7 @@ export interface Trail {
   id: string;
   nameHe: string;
   nameEn: string | null;
-  kind: "long-distance" | "regional";
+  kind: "long-distance" | "regional" | "local";
   curated: boolean;
   region: Region | null;
   official: Official;
@@ -63,6 +63,32 @@ export interface Trail {
   segmentsNote: string | null;
   segments: Segment[];
   verifiedAt: string;
+  /** First point of the imported line (or null). */
+  start?: [number, number] | null;
+  /** Representative point for routes whose line loads on demand. */
+  center?: [number, number] | null;
+  photo?: Photo | null;
+  /** Line geometry is fetched on demand. */
+  lazy?: boolean;
+  /** Trail marking colour from OSM (red, blue, green, black…). */
+  colour?: string | null;
+}
+
+export interface Photo {
+  url: string;
+  credit: string;
+}
+
+/** Compact record for a marked local route; its line is fetched on demand. */
+export interface LocalRoute {
+  id: number;
+  n: string;
+  en: string | null;
+  c: [number, number];
+  km: number | null;
+  col: string | null;
+  rt: 0 | 1;
+  img: string | null;
 }
 
 export interface IngestReport {
@@ -85,6 +111,7 @@ export interface TrailData {
   demo: boolean;
   report: IngestReport;
   trails: Trail[];
+  local?: LocalRoute[];
 }
 
 /** [lon, lat, unix ms, accuracy m] */

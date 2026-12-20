@@ -83,3 +83,13 @@ describe("progress", () => {
     expect(p.completedKm).toBe(18);
   });
 });
+
+describe("segment length fallback", () => {
+  it("splits the official trail total evenly across unmeasured segments", () => {
+    const t = trail("golan", Array.from({ length: 13 }, () => ({ km: 0 })), { official: { distanceKm: 120 } });
+    t.segments.forEach((s) => (s.officialKm = null));
+    const l = buildLedger([act("2026-01-01", ["golan-1"])], buildIndex([t]));
+    expect(l[0].breakdown.km).toBeCloseTo(9.2, 1);
+    expect(l[0].points).toBe(92);
+  });
+});
