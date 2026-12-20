@@ -11,6 +11,8 @@ export interface Geo {
 }
 
 const KEY = "ebh:geo:v1";
+const KM_KEY = "ebh:geo-km:v1"; // tiny, never evicted: keeps rewards stable
+let kmMap: Record<string, number> = {};
 const MAX = 150;
 let cache = new Map<number, Geo>();
 let loaded = false;
@@ -24,6 +26,7 @@ function load() {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) cache = new Map(JSON.parse(raw));
+    kmMap = JSON.parse(localStorage.getItem(KM_KEY) || "{}");
   } catch {
     /* ignore */
   }
@@ -39,6 +42,11 @@ function persist() {
 function emit() {
   version++;
   listeners.forEach((l) => l());
+}
+
+export function getKnownKm(id: number): number | undefined {
+  load();
+  return kmMap[id];
 }
 
 export function getGeo(id: number): Geo | undefined {
@@ -114,6 +122,12 @@ export function loadGeometry(id: number): Promise<Geo | null> {
         if (g) {
           cache.delete(id);
           cache.set(id, g);
+          kmMap[id] = g.km;
+          try {
+            localStorage.setItem(KM_KEY, JSON.stringify(kmMap));
+          } catch {
+            /* ignore */
+          }
           persist();
           emit();
         }

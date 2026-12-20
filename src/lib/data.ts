@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { getGeo, useGeoVersion } from "./geometry";
+import { getGeo, getKnownKm, useGeoVersion } from "./geometry";
 import type { Activity, LocalRoute, Region, Trail, TrailData } from "./types";
 import { buildLedger, type RewardTx, type SegmentIndexEntry, segmentKm } from "./rewards";
 
@@ -34,7 +34,7 @@ export function regionOfPoint([lon, lat]: [number, number]): Region {
 
 export function localToTrail(l: LocalRoute): Trail {
   const g = getGeo(l.id);
-  const km = g?.km ?? l.km;
+  const km = g?.km ?? getKnownKm(l.id) ?? l.km;
   return {
     id: `osm-${l.id}`,
     nameHe: l.n,
