@@ -37,7 +37,6 @@ rel(r.top)->.kids;
 (.top; .kids;);
 out body;
 `;
-const geomQuery = (id) => `[out:json][timeout:120];rel(${id});out geom;`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Some Overpass mirrors answer in OSM XML even when JSON is requested; normalise to the JSON shape.
@@ -90,7 +89,7 @@ async function overpass(query, { attempts = 2, timeoutMs = 200_000 } = {}) {
       } catch (e) {
         lastErr = e;
         console.warn(`[ingest] ${e.message}`);
-        await sleep(3000 * (attempt + 1));
+        await sleep(2000);
       }
     }
   }
@@ -129,7 +128,7 @@ async function findRelationIds(names) {
 
 /** Fetch a relation (recursing into child relations) with way geometry, in the Overpass `out geom` shape. */
 async function fetchRelationFull(id, out, depth = 0) {
-  if (out.has(id) || depth > 3) return;
+  if (out.has(id) || (depth > 3 && depth !== 99)) return;
   const full = await getJson(`https://api.openstreetmap.org/api/0.6/relation/${id}/full.json`);
   await sleep(300);
   const nodes = new Map(), ways = new Map();
@@ -148,7 +147,7 @@ async function fetchRelationFull(id, out, depth = 0) {
       m.type === "way" && ways.has(m.ref) ? { ...m, geometry: ways.get(m.ref).map((n) => nodes.get(n)).filter(Boolean) } : m,
     ),
   });
-  for (const m of rel.members) if (m.type === "relation") await fetchRelationFull(m.ref, out, depth + 1);
+  if (depth !== 99) for (const m of rel.members) if (m.type === "relation") await fetchRelationFull(m.ref, out, depth + 1);
 }
 
 const isTrailRel = (t = {}) => /^(hiking|foot)$/.test(t.route || "") && /^(nwn|rwn|iwn)$/.test(t.network || "");
@@ -322,45 +321,38 @@ async function main() {
 
   let elements = [];
   const geomById = new Map();
+  const deadline = Date.now() + 20 * 60_000; // keep builds bounded
   try {
-    const { json, url } = await overpass(STRUCTURE_QUERY, { attempts: 3 });
+    // 1) Light structure query: which trail relations exist and how they nest.
+    const { json, url } = await overpass(STRUCTURE_QUERY, { attempts: 2 });
     elements = json.elements.filter((e) => e.type === "relation");
     report.endpoint = url;
-    // Fetch geometry one relation at a time: small queries survive busy servers.
+    // 2) Geometry from the OSM API, one leaf relation at a time (reliable and light).
     const needGeom = elements.filter((e) => (e.members || []).some((m) => m.type === "way"));
     let failed = 0;
     for (const e of needGeom) {
-      try {
-        const { json: g } = await overpass(geomQuery(e.id), { attempts: 2, timeoutMs: 130_000 });
-        const rel = g.elements.find((x) => x.type === "relation" && x.id === e.id);
-        if (rel) geomById.set(e.id, rel);
-      } catch {
-        failed++;
+      if (Date.now() > deadline) {
+        failed += needGeom.length - geomById.size - failed;
+        report.partial = true;
+        break;
       }
-      await sleep(400);
+      try {
+        const tmp = new Map();
+        await fetchRelationFull(e.id, tmp, 99); // depth 99: no recursion, leaf only
+        const rel = tmp.get(e.id);
+        if (rel) geomById.set(e.id, rel);
+        else failed++;
+      } catch (err) {
+        failed++;
+        console.warn(`[ingest] osm api ${e.id}: ${err.message}`);
+      }
     }
     report.geometryFailures = failed;
+    report.geometrySource = "https://api.openstreetmap.org/api/0.6";
     report.ok = geomById.size > 0;
     if (!report.ok) report.error = "structure fetched but no geometry could be downloaded";
   } catch (e) {
     report.error = String(e?.message || e);
-  }
-  if (!report.ok) {
-    console.warn("[ingest] Overpass unavailable — falling back to the OSM API for catalog trails.");
-    try {
-      const rels = await osmApiFallback(CATALOG);
-      if (rels.length) {
-        elements = rels;
-        for (const r of rels) geomById.set(r.id, r);
-        report.ok = true;
-        report.endpoint = "https://api.openstreetmap.org (fallback: catalog trails only)";
-        report.fallback = true;
-        report.overpassError = report.error;
-        report.error = null;
-      }
-    } catch (e) {
-      report.error = `${report.error}; fallback: ${e?.message || e}`;
-    }
   }
   report.osmRelations = elements.length;
   GEOM = geomById;
