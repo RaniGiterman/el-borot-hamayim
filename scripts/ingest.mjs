@@ -275,10 +275,11 @@ function regionOf(b) {
   const lat = (b[1] + b[3]) / 2, lon = (b[0] + b[2]) / 2;
   if (b[3] - b[1] > 2.2) return "national";
   if (lat > 32.7 && lon > 35.62) return "golan";
-  if (lat > 32.55) return "galilee";
-  if (lat > 31.95 && lon < 35.0) return "coast";
+  if (lat > 32.75) return "galilee";
+  if (lat > 32.3 && lon >= 35.05) return "valleys";
+  if (lat > 31.85 && lon < 35.05) return "coast";
   if (lat > 31.6 && lon >= 35.0) return "jerusalem";
-  if (lat > 31.25) return "shfela";
+  if (lat > 31.15) return "shfela";
   if (lat > 30.0) return "negev";
   return "arava";
 }

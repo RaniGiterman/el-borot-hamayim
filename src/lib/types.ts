@@ -2,6 +2,7 @@ export type Difficulty = "easy" | "moderate" | "difficult" | "very-difficult";
 export type Region =
   | "golan"
   | "galilee"
+  | "valleys"
   | "coast"
   | "jerusalem"
   | "shfela"

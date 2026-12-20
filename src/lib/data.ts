@@ -44,7 +44,8 @@ export function buildIndex(trails: Trail[]): Map<string, SegmentIndexEntry> {
 
 export const REGION_LABEL: Record<Region, string> = {
   golan: "רמת הגולן והחרמון",
-  galilee: "הגליל",
+  galilee: "הגליל והכרמל",
+  valleys: "העמקים",
   coast: "החוף והשרון",
   jerusalem: "ירושלים והרי יהודה",
   shfela: "השפלה וצפון הנגב",
