@@ -1,6 +1,7 @@
 // Generates PWA / Apple icons from the brand mark (no external assets).
 import { Resvg } from "@resvg/resvg-js";
 import fs from "node:fs";
+fs.mkdirSync("public/icons", { recursive: true });
 const mark = (pad) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
 <rect width="512" height="512" fill="#34454C"/>
 <g transform="translate(${pad} ${pad}) scale(${(512 - 2 * pad) / 64})">
