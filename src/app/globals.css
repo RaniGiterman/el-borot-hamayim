@@ -1,26 +1,215 @@
 @import "tailwindcss";
 
+/* ---------- Brand palette & semantic tokens ---------- */
+@theme {
+  --color-sienna: #bb7125;
+  --color-sienna-ink: #8a4f15; /* AA on paper for small text */
+  --color-ivory: #ebd3a2;
+  --color-olive: #6b7140;
+  --color-olive-ink: #545930;
+  --color-slate: #34454c;
+
+  --color-paper: #faf6ee;
+  --color-sand: #f2eadb;
+  --color-dune: #e6dac3;
+  --color-ink: #1f2a2e;
+  --color-mute: #5b676b;
+  --color-faint: #8b9497;
+  --color-rule: #e3d8c4;
+  --color-danger: #9a3412;
+
+  --font-display: "Secular One", "Assistant", system-ui, sans-serif;
+  --font-sans: "Assistant", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --nav-h: 64px;
+  color-scheme: light;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html,
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  text-rendering: optimizeLegibility;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  overscroll-behavior-y: none;
+}
+
+h1,
+h2,
+h3,
+.font-display {
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: -0.005em;
+}
+
+.num {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-sienna);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+::selection {
+  background: var(--color-ivory);
+}
+
+/* Buttons are text-first; these are the only two weights. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0 1.25rem;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 0.95rem;
+  transition: transform 0.18s var(--ease-out-soft), background-color 0.2s, color 0.2s, opacity 0.2s;
+}
+.btn:active {
+  transform: scale(0.97);
+}
+.btn:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.btn-primary {
+  background: var(--color-slate);
+  color: var(--color-paper);
+}
+.btn-primary:hover {
+  background: #2a383e;
+}
+.btn-accent {
+  background: var(--color-sienna);
+  color: #fff;
+}
+.btn-quiet {
+  background: transparent;
+  color: var(--color-slate);
+  box-shadow: inset 0 0 0 1.5px var(--color-rule);
+}
+.btn-quiet:hover {
+  box-shadow: inset 0 0 0 1.5px var(--color-slate);
+}
+.link {
+  color: var(--color-sienna-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+
+.field {
+  width: 100%;
+  min-height: 46px;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--color-rule);
+  padding: 0.6rem 0.9rem;
+  font-size: 16px; /* prevents iOS zoom */
+  color: var(--color-ink);
+}
+.field:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--color-sienna);
+}
+
+.label {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--color-mute);
+  margin-bottom: 0.35rem;
+}
+
+.eyebrow {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--color-mute);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 0.9rem;
+  border-radius: 999px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-slate);
+  background: var(--color-sand);
+  transition: background-color 0.2s, color 0.2s;
+  white-space: nowrap;
+}
+.chip[aria-pressed="true"] {
+  background: var(--color-slate);
+  color: var(--color-paper);
+}
+
+.hairline {
+  border-color: var(--color-rule);
+}
+
+.scroll-x {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.scroll-x::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.rise {
+  animation: rise 0.6s var(--ease-out-soft) both;
+}
+
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* MapLibre: keep attribution legible and on-brand */
+.maplibregl-ctrl-attrib {
+  font-family: var(--font-sans) !important;
+  font-size: 10px !important;
+  background: rgba(250, 246, 238, 0.85) !important;
+}
+.maplibregl-ctrl-attrib a {
+  color: var(--color-slate) !important;
 }

@@ -1,0 +1,306 @@
+{
+  "$comment": "Curated official metadata. Geometry is never stored here: it is imported from OpenStreetMap by scripts/ingest.mjs. Every fact carries a source. Missing facts are null and are shown as unavailable in the app.",
+  "verifiedAt": "2026-12-20",
+  "trails": [
+    {
+      "id": "israel-national-trail",
+      "nameHe": "שביל ישראל",
+      "nameEn": "Israel National Trail",
+      "kind": "long-distance",
+      "osmMatch": {
+        "relationIds": [
+          282071
+        ],
+        "names": [
+          "שביל ישראל",
+          "Israel National Trail"
+        ]
+      },
+      "official": {
+        "distanceKm": null,
+        "distanceNote": "המקורות מציינים אורך של כ-1,000 עד 1,100 ק\"מ; התוואי מעודכן מעת לעת (הרחבה לחרמון ב-2023).",
+        "marking": "לבן-כחול-כתום",
+        "seasons": [
+          "סתיו",
+          "חורף",
+          "אביב"
+        ],
+        "difficulty": null,
+        "circular": false,
+        "start": "החרמון (מאז 2023; קודם לכן קיבוץ דן)",
+        "end": "אילת",
+        "durationNote": "45–60 ימים להליכה רציפה",
+        "segments": null
+      },
+      "sources": [
+        {
+          "label": "Wikipedia — Israel National Trail",
+          "url": "https://en.wikipedia.org/wiki/Israel_National_Trail"
+        },
+        {
+          "label": "טיולי — מקטע 1 מהחרמון לבניאס",
+          "url": "https://www.tiuli.com/tracks/369"
+        }
+      ],
+      "safety": "בדרום יש לתכנן הטמנות מים מראש. מומלץ להצטייד במפות סימון שבילים עדכניות."
+    },
+    {
+      "id": "golan-trail",
+      "nameHe": "שביל הגולן",
+      "nameEn": "Golan Trail",
+      "kind": "long-distance",
+      "osmMatch": {
+        "names": [
+          "שביל הגולן",
+          "Golan Trail"
+        ]
+      },
+      "official": {
+        "distanceKm": 120,
+        "distanceNote": "כ-120 ק\"מ, מהחרמון ועד יער מבוא חמה הצופים בכנרת.",
+        "marking": "לבן-כחול-ירוק",
+        "seasons": [
+          "כל השנה"
+        ],
+        "difficulty": null,
+        "circular": false,
+        "start": "החרמון",
+        "end": "מבוא חמה / עין תאופיק",
+        "durationNote": "7–9 ימים עם תרמיל",
+        "segments": [
+          {
+            "n": 1,
+            "nameHe": "מהחרמון לעמק יעפורי",
+            "difficulty": null
+          },
+          {
+            "n": 2,
+            "nameHe": "מעמק יעפורי לאנדרטת פלס\"ר 7",
+            "difficulty": "moderate"
+          },
+          {
+            "n": 3,
+            "nameHe": "מאנדרטת פלס\"ר 7 לבאב אל-הווא",
+            "difficulty": null
+          },
+          {
+            "n": 4,
+            "nameHe": "מבאב אל-הווא לחניון עין זיוון",
+            "difficulty": "difficult",
+            "difficultyNote": "בינוני/קשה לפי האתר הרשמי"
+          },
+          {
+            "n": 5,
+            "nameHe": "מחניון עין זיוון להר חוזק",
+            "difficulty": "moderate"
+          },
+          {
+            "n": 6,
+            "nameHe": "מהר חוזק לחורבת חושניה",
+            "difficulty": null
+          },
+          {
+            "n": 7,
+            "nameHe": "מחורבת חושניה לאום א-דנאניר",
+            "difficulty": "easy"
+          },
+          {
+            "n": 8,
+            "nameHe": "מאום א-דנאניר לחניון דליות",
+            "difficulty": "easy"
+          },
+          {
+            "n": 9,
+            "nameHe": "מחניון דליות לעין קשתות",
+            "difficulty": null
+          },
+          {
+            "n": 10,
+            "nameHe": "מעין קשתות למצפה אופיר",
+            "difficulty": null
+          },
+          {
+            "n": 11,
+            "nameHe": "ממצפה אופיר לאמפיתאטרון הגולן",
+            "difficulty": "moderate"
+          },
+          {
+            "n": 12,
+            "nameHe": "מאמפיתאטרון הגולן למבוא חמה",
+            "difficulty": null
+          },
+          {
+            "n": 13,
+            "nameHe": "ממבוא חמה לעין עקב (עין תאופיק)",
+            "difficulty": "easy"
+          }
+        ],
+        "segmentsNote": "13 מקטעים של 6–12 ק\"מ לפי האתר הרשמי. אורך כל מקטע בנפרד אינו מפורסם שם. דרגות הקושי לפי כיוון צפון→דרום כפי שמופיע באתר; היכן שלא פורסם — לא צוין."
+      },
+      "sources": [
+        {
+          "label": "תיירות גולן — שביל הגולן",
+          "url": "https://tourgolan.org.il/golan-trail/"
+        },
+        {
+          "label": "Golan Tourism — Trail segments",
+          "url": "https://tourgolan.org.il/en/the-golan-trail-info/"
+        }
+      ],
+      "safety": "יש להצטייד במפת סימון שבילים מס׳ 1 (מהדורה מעודכנת). אזורי אש וסגירות זמניות מתפרסמים באתר הרשמי. חירום ושאלות: 3254*."
+    },
+    {
+      "id": "yam-le-yam",
+      "nameHe": "שביל ים אל ים",
+      "nameEn": "Sea to Sea Trail",
+      "kind": "long-distance",
+      "osmMatch": {
+        "names": [
+          "ים אל ים",
+          "מים לים",
+          "ים לים",
+          "Sea to Sea"
+        ]
+      },
+      "official": {
+        "distanceKm": 70,
+        "distanceNote": "כ-70 ק\"מ מחוף אכזיב לכנרת.",
+        "marking": "לבן-סגול-לבן ונקודה סגולה לצד סימון מקומי",
+        "seasons": [
+          "סתיו",
+          "אביב"
+        ],
+        "difficulty": "moderate",
+        "elevationGainM": 1560,
+        "elevationLossM": 1770,
+        "elevationNote": "בכיוון מערב→מזרח",
+        "circular": false,
+        "start": "חוף אכזיב",
+        "end": "חוף הכנרת ליד גינוסר",
+        "durationNote": "3–4 ימים",
+        "segments": null
+      },
+      "sources": [
+        {
+          "label": "Wikipedia — Sea to Sea Hiking Trail",
+          "url": "https://en.wikipedia.org/wiki/Sea_to_sea_trail"
+        },
+        {
+          "label": "טיולי — ים אל ים",
+          "url": "https://www.tiuli.com/tracks/157"
+        }
+      ],
+      "safety": "חלק מהמסלול עובר בנחלים עם מים. מפת סימון שבילים מס׳ 2 נדרשת. בין אכזיב לעבדון הסימון חלקי."
+    },
+    {
+      "id": "sovev-kinneret",
+      "nameHe": "שביל סובב כנרת",
+      "nameEn": "Kinneret Trail",
+      "kind": "long-distance",
+      "osmMatch": {
+        "names": [
+          "סובב כנרת",
+          "סובב כינרת",
+          "Kinneret Trail",
+          "Sea of Galilee Trail"
+        ]
+      },
+      "official": {
+        "distanceKm": null,
+        "distanceNote": "השביל עדיין בהקמה. מקורות שונים מציינים 58–65 ק\"מ סביב האגם.",
+        "marking": "סגול",
+        "seasons": null,
+        "difficulty": null,
+        "circular": true,
+        "start": null,
+        "end": null,
+        "durationNote": null,
+        "segments": null
+      },
+      "sources": [
+        {
+          "label": "איגוד ערים כנרת",
+          "url": "https://ikinneret.org.il"
+        },
+        {
+          "label": "טיולי — שביל סובב כינרת",
+          "url": "https://www.tiuli.com/tracks/189"
+        }
+      ],
+      "safety": "חלקים מהשביל עוברים בתוך מים או צמוד לקו המים — מפלס הכנרת משנה את התוואי."
+    },
+    {
+      "id": "jerusalem-trail",
+      "nameHe": "שביל ירושלים",
+      "nameEn": "Jerusalem Trail",
+      "kind": "long-distance",
+      "osmMatch": {
+        "names": [
+          "שביל ירושלים",
+          "Jerusalem Trail"
+        ]
+      },
+      "official": {
+        "distanceKm": null,
+        "distanceNote": "מקורות מציינים 38–42 ק\"מ.",
+        "marking": "זהב בין שני פסים כחולים",
+        "seasons": null,
+        "difficulty": null,
+        "circular": false,
+        "start": "עין חנדק",
+        "end": null,
+        "durationNote": "כיומיים",
+        "segments": null
+      },
+      "sources": [
+        {
+          "label": "Wikipedia — Jerusalem Trail",
+          "url": "https://en.wikipedia.org/wiki/Jerusalem_Trail"
+        }
+      ],
+      "safety": "בתוך העיר הסימון חלקי."
+    },
+    {
+      "id": "gospel-trail",
+      "nameHe": "דרך הבשורה",
+      "nameEn": "Gospel Trail",
+      "kind": "long-distance",
+      "osmMatch": {
+        "names": [
+          "דרך הבשורה",
+          "שביל הבשורה",
+          "Gospel Trail"
+        ]
+      },
+      "official": {
+        "distanceKm": 62,
+        "distanceNote": "62 ק\"מ מהר הקפיצה בנצרת לכפר נחום, לפי דיווח החניכה.",
+        "marking": null,
+        "seasons": null,
+        "difficulty": null,
+        "circular": false,
+        "start": "הר הקפיצה, נצרת",
+        "end": "כפר נחום",
+        "durationNote": "מומלץ בארבעה מקטעים",
+        "segments": null
+      },
+      "sources": [
+        {
+          "label": "ynet — דרך הבשורה בגליל",
+          "url": "https://www.ynet.co.il/articles/0,7340,L-4155614,00.html"
+        }
+      ],
+      "safety": null
+    }
+  ],
+  "notImported": [
+    {
+      "nameHe": "שביל הרי ירושלים",
+      "reason": "לא נמצא מקור רשמי המגדיר שביל בשם זה. לא יובא כדי לא להמציא מסלול."
+    },
+    {
+      "nameHe": "מסלולי קק\"ל",
+      "reason": "אתר קק\"ל לא היה נגיש מסביבת הבנייה ואין לו קובץ נתונים פתוח שאותר. ניתן להוסיף דרך data/catalog.json."
+    }
+  ]
+}

@@ -1,0 +1,114 @@
+export type Difficulty = "easy" | "moderate" | "difficult" | "very-difficult";
+export type Region =
+  | "golan"
+  | "galilee"
+  | "coast"
+  | "jerusalem"
+  | "shfela"
+  | "negev"
+  | "arava"
+  | "national";
+
+export type Line = [number, number][];
+export type BBox = [number, number, number, number];
+
+export interface Source {
+  label: string;
+  url: string;
+}
+
+export interface Segment {
+  id: string;
+  n: number;
+  nameHe: string;
+  difficulty: Difficulty | null;
+  difficultyNote: string | null;
+  officialKm: number | null;
+  computedKm: number | null;
+  lines: Line[];
+  bbox: BBox | null;
+  geometrySource: "osm-relation" | "osm-child-relation" | "demo" | null;
+}
+
+export interface Official {
+  distanceKm: number | null;
+  distanceNote?: string | null;
+  marking?: string | null;
+  seasons?: string[] | null;
+  difficulty?: Difficulty | null;
+  elevationGainM?: number | null;
+  elevationLossM?: number | null;
+  elevationNote?: string | null;
+  circular?: boolean | null;
+  start?: string | null;
+  end?: string | null;
+  durationNote?: string | null;
+}
+
+export interface Trail {
+  id: string;
+  nameHe: string;
+  nameEn: string | null;
+  kind: "long-distance" | "regional";
+  curated: boolean;
+  region: Region | null;
+  official: Official;
+  sources: Source[];
+  safety: string | null;
+  osm: { id: number; name: string | null; network: string | null } | null;
+  computedKm: number | null;
+  bbox: BBox | null;
+  lines: Line[];
+  segmentsNote: string | null;
+  segments: Segment[];
+  verifiedAt: string;
+}
+
+export interface IngestReport {
+  generatedAt: string;
+  source: string;
+  license: string;
+  ok: boolean;
+  endpoint: string | null;
+  osmRelations: number;
+  catalogMatched: { id: string; osm: { id: number; name: string | null } | null }[];
+  catalogUnmatched: { id: string }[];
+  notImported: { nameHe: string; reason: string }[];
+  routes: number;
+  segments: number;
+  segmentsWithGeometry: number;
+  error: string | null;
+}
+
+export interface TrailData {
+  demo: boolean;
+  report: IngestReport;
+  trails: Trail[];
+}
+
+/** [lon, lat, unix ms, accuracy m] */
+export type TrackPoint = [number, number, number, number?];
+
+export interface Activity {
+  id: string;
+  createdAt: number;
+  updatedAt: number;
+  date: string; // YYYY-MM-DD
+  title: string | null;
+  segmentIds: string[];
+  durationMin: number | null;
+  distanceKm: number | null;
+  notes: string;
+  rating: number | null; // 1..5
+  companions: string;
+  photoIds: string[];
+  source: "manual" | "quick" | "gps" | "gpx";
+  track: TrackPoint[] | null;
+}
+
+export interface AppState {
+  version: 1;
+  onboarded: boolean;
+  profileName: string;
+  activities: Activity[];
+}

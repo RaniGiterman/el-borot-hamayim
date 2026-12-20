@@ -1,0 +1,329 @@
+#!/usr/bin/env node
+/**
+ * Trail ingestion pipeline.
+ *
+ * 1. Reads the curated official catalog (data/catalog.json).
+ * 2. Pulls every hiking route relation inside Israel tagged as a national,
+ *    regional or international hiking network (nwn / rwn / iwn) from the
+ *    OpenStreetMap Overpass API, including child relations of superroutes.
+ * 3. Matches OSM relations to catalog trails (by relation id or name),
+ *    assigns geometry to official segments only when the structure is
+ *    unambiguous, and imports remaining OSM routes as standalone routes.
+ * 4. Writes public/data/trails.json and public/data/ingest-report.json.
+ *
+ * Geometry © OpenStreetMap contributors, ODbL. Nothing is invented:
+ * distances shown as "computed" are measured on the imported OSM geometry.
+ *
+ * Adding a trail: add an entry to data/catalog.json, or tag it correctly in
+ * OSM — the next build picks it up without code changes.
+ */
+import fs from "node:fs/promises";
+import path from "node:path";
+
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const OUT_DIR = path.join(ROOT, "public", "data");
+const CATALOG = JSON.parse(await fs.readFile(path.join(ROOT, "data", "catalog.json"), "utf8"));
+
+const ENDPOINTS = (process.env.OVERPASS_URLS ||
+  "https://overpass-api.de/api/interpreter,https://overpass.kumi.systems/api/interpreter,https://overpass.private.coffee/api/interpreter")
+  .split(",");
+
+const QUERY = `
+[out:json][timeout:240];
+area["ISO3166-1"="IL"][admin_level=2]->.il;
+rel(area.il)["type"~"^(route|superroute)$"]["route"~"^(hiking|foot)$"]["network"~"^(nwn|rwn|iwn)$"]->.top;
+rel(r.top)->.kids;
+(.top; .kids;);
+out geom;
+`;
+
+async function fetchOverpass() {
+  let lastErr;
+  for (const url of ENDPOINTS) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 280_000);
+        const res = await fetch(url, {
+          method: "POST",
+          body: new URLSearchParams({ data: QUERY }),
+          headers: { "User-Agent": "el-borot-hamayim-ingest/1.0 (github.com/ofriimor/el-borot-hamayim)" },
+          signal: ctrl.signal,
+        });
+        clearTimeout(timer);
+        if (!res.ok) throw new Error(`${url} -> HTTP ${res.status}`);
+        const json = await res.json();
+        if (!Array.isArray(json.elements)) throw new Error(`${url} -> no elements`);
+        return { json, url };
+      } catch (e) {
+        lastErr = e;
+        console.warn(`[ingest] ${e.message}`);
+        await new Promise((r) => setTimeout(r, 4000));
+      }
+    }
+  }
+  throw lastErr;
+}
+
+// ---------- geometry helpers ----------
+const R = 6371.0088;
+const rad = (d) => (d * Math.PI) / 180;
+function hav(a, b) {
+  const dLat = rad(b[1] - a[1]);
+  const dLon = rad(b[0] - a[0]);
+  const s = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a[1])) * Math.cos(rad(b[1])) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(s));
+}
+const lineKm = (l) => l.reduce((acc, p, i) => (i ? acc + hav(l[i - 1], p) : 0), 0);
+const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+
+/** Join way polylines that share endpoints into longer chains. */
+function chain(ways) {
+  const pool = ways.filter((w) => w.length > 1).map((w) => w.slice());
+  const out = [];
+  while (pool.length) {
+    let cur = pool.shift();
+    let grown = true;
+    while (grown) {
+      grown = false;
+      for (let i = 0; i < pool.length; i++) {
+        const w = pool[i];
+        const h = cur[0], t = cur[cur.length - 1];
+        if (same(t, w[0])) cur = cur.concat(w.slice(1));
+        else if (same(t, w[w.length - 1])) cur = cur.concat(w.slice(0, -1).reverse());
+        else if (same(h, w[w.length - 1])) cur = w.concat(cur.slice(1));
+        else if (same(h, w[0])) cur = w.slice().reverse().concat(cur.slice(1));
+        else continue;
+        pool.splice(i, 1);
+        grown = true;
+        break;
+      }
+    }
+    out.push(cur);
+  }
+  return out;
+}
+
+/** Douglas–Peucker on lon/lat with a metric-ish tolerance. */
+function simplify(pts, tolDeg) {
+  if (pts.length < 3) return pts;
+  const keep = new Uint8Array(pts.length);
+  keep[0] = keep[pts.length - 1] = 1;
+  const stack = [[0, pts.length - 1]];
+  const k = Math.cos(rad(31.5));
+  while (stack.length) {
+    const [s, e] = stack.pop();
+    let max = 0, idx = -1;
+    const [x1, y1] = [pts[s][0] * k, pts[s][1]];
+    const [x2, y2] = [pts[e][0] * k, pts[e][1]];
+    const dx = x2 - x1, dy = y2 - y1, L = dx * dx + dy * dy || 1e-18;
+    for (let i = s + 1; i < e; i++) {
+      const px = pts[i][0] * k, py = pts[i][1];
+      let t = ((px - x1) * dx + (py - y1) * dy) / L;
+      t = Math.max(0, Math.min(1, t));
+      const d = Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+      if (d > max) { max = d; idx = i; }
+    }
+    if (max > tolDeg && idx > 0) { keep[idx] = 1; stack.push([s, idx], [idx, e]); }
+  }
+  return pts.filter((_, i) => keep[i]).map(([x, y]) => [+x.toFixed(5), +y.toFixed(5)]);
+}
+
+function bbox(lines) {
+  let b = [180, 90, -180, -90];
+  for (const l of lines) for (const [x, y] of l) b = [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)];
+  return b.map((v) => +v.toFixed(5));
+}
+
+function regionOf(b) {
+  const lat = (b[1] + b[3]) / 2, lon = (b[0] + b[2]) / 2;
+  if (b[3] - b[1] > 2.2) return "national";
+  if (lat > 32.7 && lon > 35.62) return "golan";
+  if (lat > 32.55) return "galilee";
+  if (lat > 31.95 && lon < 35.0) return "coast";
+  if (lat > 31.6 && lon >= 35.0) return "jerusalem";
+  if (lat > 31.25) return "shfela";
+  if (lat > 30.0) return "negev";
+  return "arava";
+}
+
+// ---------- processing ----------
+function relLines(rel) {
+  const ways = (rel.members || [])
+    .filter((m) => m.type === "way" && Array.isArray(m.geometry))
+    .map((m) => m.geometry.map((g) => [g.lon, g.lat]));
+  return chain(ways);
+}
+
+function pack(lines) {
+  const km = lines.reduce((a, l) => a + lineKm(l), 0);
+  const simple = lines.map((l) => simplify(l, 0.00012)).filter((l) => l.length > 1);
+  return { computedKm: +km.toFixed(2), lines: simple, bbox: simple.length ? bbox(simple) : null };
+}
+
+const norm = (s) => (s || "").replace(/["״׳'\-–]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+
+async function main() {
+  const started = Date.now();
+  const report = {
+    generatedAt: new Date().toISOString(),
+    source: "OpenStreetMap via Overpass API",
+    license: "© OpenStreetMap contributors, ODbL 1.0",
+    ok: false,
+    endpoint: null,
+    osmRelations: 0,
+    catalogMatched: [],
+    catalogUnmatched: [],
+    notImported: CATALOG.notImported,
+    routes: 0,
+    segments: 0,
+    segmentsWithGeometry: 0,
+    error: null,
+  };
+
+  let elements = [];
+  try {
+    const { json, url } = await fetchOverpass();
+    elements = json.elements.filter((e) => e.type === "relation");
+    report.endpoint = url;
+    report.ok = true;
+  } catch (e) {
+    report.error = String(e?.message || e);
+  }
+  report.osmRelations = elements.length;
+
+  const byId = new Map(elements.map((e) => [e.id, e]));
+  const childIds = new Set();
+  for (const e of elements) for (const m of e.members || []) if (m.type === "relation") childIds.add(m.ref);
+  const tops = elements.filter((e) => !childIds.has(e.id));
+  const used = new Set();
+
+  const childRels = (rel) =>
+    (rel.members || []).filter((m) => m.type === "relation" && byId.has(m.ref)).map((m) => byId.get(m.ref));
+
+  function linesDeep(rel, depth = 0) {
+    const own = relLines(rel);
+    if (depth > 3) return own;
+    return own.concat(...childRels(rel).map((c) => linesDeep(c, depth + 1)));
+  }
+
+  const trails = [];
+
+  // 1) Catalog trails
+  for (const c of CATALOG.trails) {
+    const ids = c.osmMatch.relationIds || [];
+    const names = c.osmMatch.names.map(norm);
+    let rel = ids.map((id) => byId.get(id)).find(Boolean);
+    if (!rel) {
+      rel = tops.find((e) => {
+        const t = e.tags || {};
+        return [t.name, t["name:he"], t["name:en"]].some((n) => n && names.some((x) => norm(n).includes(x)));
+      });
+    }
+    const osm = rel ? { id: rel.id, name: rel.tags?.name ?? null, network: rel.tags?.network ?? null } : null;
+    if (rel) { used.add(rel.id); childRels(rel).forEach((k) => used.add(k.id)); }
+
+    const geo = rel ? pack(linesDeep(rel)) : { computedKm: null, lines: [], bbox: null };
+    const kids = rel ? childRels(rel) : [];
+    const off = c.official.segments;
+    let segments;
+    if (off) {
+      const aligned = kids.length === off.length;
+      segments = off.map((s, i) => {
+        const g = aligned ? pack(linesDeep(kids[i])) : null;
+        return {
+          id: `${c.id}-${s.n}`,
+          n: s.n,
+          nameHe: s.nameHe,
+          difficulty: s.difficulty ?? null,
+          difficultyNote: s.difficultyNote ?? null,
+          officialKm: s.km ?? null,
+          computedKm: g?.computedKm ?? null,
+          lines: g?.lines ?? [],
+          bbox: g?.bbox ?? null,
+          geometrySource: g ? "osm-child-relation" : null,
+        };
+      });
+    } else if (kids.length > 1) {
+      segments = kids.map((k, i) => {
+        const g = pack(linesDeep(k));
+        return {
+          id: `${c.id}-${i + 1}`, n: i + 1,
+          nameHe: k.tags?.["name:he"] || k.tags?.name || `מקטע ${i + 1}`,
+          difficulty: null, difficultyNote: null, officialKm: null,
+          computedKm: g.computedKm, lines: g.lines, bbox: g.bbox, geometrySource: "osm-child-relation",
+        };
+      });
+    } else {
+      segments = [{
+        id: `${c.id}-1`, n: 1, nameHe: "המסלול כולו",
+        difficulty: c.official.difficulty ?? null, difficultyNote: null,
+        officialKm: c.official.distanceKm ?? null,
+        computedKm: geo.computedKm, lines: geo.lines, bbox: geo.bbox,
+        geometrySource: rel ? "osm-relation" : null,
+      }];
+    }
+
+    (rel ? report.catalogMatched : report.catalogUnmatched).push({ id: c.id, osm });
+    trails.push({
+      id: c.id, nameHe: c.nameHe, nameEn: c.nameEn, kind: c.kind, curated: true,
+      region: geo.bbox ? regionOf(geo.bbox) : null,
+      official: { ...c.official, segments: undefined },
+      sources: c.sources, safety: c.safety ?? null,
+      osm, computedKm: geo.computedKm, bbox: geo.bbox, lines: geo.lines,
+      segmentsNote: c.official.segmentsNote ?? null,
+      segments,
+      verifiedAt: CATALOG.verifiedAt,
+    });
+  }
+
+  // 2) Remaining OSM long-distance / regional routes
+  for (const rel of tops) {
+    if (used.has(rel.id)) continue;
+    const t = rel.tags || {};
+    const nameHe = t["name:he"] || t.name;
+    if (!nameHe) continue;
+    const geo = pack(linesDeep(rel));
+    if (!geo.lines.length || geo.computedKm < 1) continue;
+    const kids = childRels(rel);
+    const segments = (kids.length > 1 ? kids : [rel]).map((k, i) => {
+      const g = kids.length > 1 ? pack(linesDeep(k)) : geo;
+      return {
+        id: `osm-${rel.id}-${i + 1}`, n: i + 1,
+        nameHe: kids.length > 1 ? k.tags?.["name:he"] || k.tags?.name || `מקטע ${i + 1}` : "המסלול כולו",
+        difficulty: null, difficultyNote: null, officialKm: null,
+        computedKm: g.computedKm, lines: g.lines, bbox: g.bbox,
+        geometrySource: kids.length > 1 ? "osm-child-relation" : "osm-relation",
+      };
+    });
+    trails.push({
+      id: `osm-${rel.id}`, nameHe, nameEn: t["name:en"] || null,
+      kind: t.network === "nwn" || t.network === "iwn" ? "long-distance" : "regional",
+      curated: false, region: regionOf(geo.bbox),
+      official: { distanceKm: null, difficulty: null, seasons: null, circular: t.roundtrip === "yes" ? true : null,
+        start: t.from || null, end: t.to || null, marking: t["osmc:symbol"] || null, durationNote: null },
+      sources: [{ label: `OpenStreetMap relation ${rel.id}`, url: `https://www.openstreetmap.org/relation/${rel.id}` }],
+      safety: null,
+      osm: { id: rel.id, name: t.name ?? null, network: t.network ?? null },
+      computedKm: geo.computedKm, bbox: geo.bbox, lines: geo.lines, segmentsNote: null, segments,
+      verifiedAt: report.generatedAt.slice(0, 10),
+    });
+  }
+
+  report.routes = trails.filter((t) => t.lines.length).length;
+  report.segments = trails.reduce((a, t) => a + t.segments.length, 0);
+  report.segmentsWithGeometry = trails.reduce((a, t) => a + t.segments.filter((s) => s.lines.length).length, 0);
+  report.durationMs = Date.now() - started;
+
+  await fs.mkdir(OUT_DIR, { recursive: true });
+  const existing = await fs.readFile(path.join(OUT_DIR, "trails.json"), "utf8").then(JSON.parse).catch(() => null);
+  if (!report.ok && existing && existing.report?.ok && !existing.demo) {
+    console.warn("[ingest] Overpass unavailable — keeping previously imported data.");
+    return;
+  }
+  await fs.writeFile(path.join(OUT_DIR, "trails.json"), JSON.stringify({ demo: false, report, trails }));
+  await fs.writeFile(path.join(OUT_DIR, "ingest-report.json"), JSON.stringify(report, null, 2));
+  console.log(`[ingest] ok=${report.ok} relations=${report.osmRelations} routes=${report.routes} segments=${report.segments} (with geometry ${report.segmentsWithGeometry})`);
+}
+
+await main();

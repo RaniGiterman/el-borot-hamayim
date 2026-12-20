@@ -1,103 +1,141 @@
-import Image from "next/image";
+"use client";
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import BottomSheet from "@/components/BottomSheet";
+import FilterBar from "@/components/FilterBar";
+import SelectionPanel from "@/components/SelectionPanel";
+import { DataNotice, ProgressBar, regionText, TrailDistance, TrailMap } from "@/components/bits";
+import type { MapSelection } from "@/components/TrailMap";
+import { useProgress, useTrailData } from "@/lib/data";
+import { applyFilters, EMPTY_FILTERS, type Filters } from "@/lib/filters";
+import { bboxIntersects } from "@/lib/geo";
+import { useAppState } from "@/lib/store";
+import type { BBox, Region, Trail } from "@/lib/types";
 
-export default function Home() {
-  return (
-    <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
+export default function MapPage() {
+  const { data, error } = useTrailData();
+  const { activities } = useAppState();
+  const trails = useMemo(() => data?.trails ?? [], [data]);
+  const progress = useProgress(trails, activities);
+  const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
+  const [sel, setSel] = useState<MapSelection>({ trailId: null, segmentId: null });
+  const [view, setView] = useState<BBox | null>(null);
+  const [focus, setFocus] = useState<BBox | null>(null);
+  const [snap, setSnap] = useState<"peek" | "half" | "full">("peek");
 
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
-        </div>
-      </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
+  const filtered = useMemo(() => applyFilters(trails, filters, progress), [trails, filters, progress]);
+  const inView = useMemo(
+    () => filtered.filter((t) => !t.bbox || !view || bboxIntersects(t.bbox, view)).sort((a, b) => (b.computedKm ?? 0) - (a.computedKm ?? 0)),
+    [filtered, view],
+  );
+  const regions = useMemo(() => [...new Set(trails.map((t) => t.region).filter(Boolean))] as Region[], [trails]);
+  const selTrail = sel.trailId ? trails.find((t) => t.id === sel.trailId) ?? null : null;
+
+  function select(s: MapSelection, fly = false) {
+    setSel(s);
+    if (s.trailId) {
+      setSnap("half");
+      if (fly) {
+        const t = trails.find((x) => x.id === s.trailId);
+        const seg = s.segmentId ? t?.segments.find((x) => x.id === s.segmentId) : null;
+        const bb = seg?.bbox ?? t?.bbox;
+        if (bb) setFocus([...bb] as BBox);
+      }
+    } else setSnap("peek");
+  }
+
+  const list = (
+    <div className="px-5 pb-6">
+      <div className="flex items-baseline justify-between pt-1 pb-3">
+        <h2 className="text-xl text-slate">באזור המפה</h2>
+        <span className="text-sm text-mute">
+          <span className="num">{inView.length}</span> שבילים
+        </span>
+      </div>
+      <FilterBar value={filters} onChange={setFilters} regions={regions} resultCount={filtered.length} compact />
+      {error && <p className="mt-6 text-danger text-sm">טעינת נתוני השבילים נכשלה ({error}).</p>}
+      {data && inView.length === 0 && (
+        <p className="mt-8 text-center text-mute">אין שבילים שתואמים לסינון בתצוגה הנוכחית. נסו להתרחק במפה או לנקות את הסינון.</p>
+      )}
+      <ul className="mt-3 divide-y hairline">
+        {inView.slice(0, 80).map((t) => (
+          <TrailRow key={t.id} t={t} p={progress.byTrail.get(t.id)!} onClick={() => select({ trailId: t.id, segmentId: null }, true)} />
+        ))}
+      </ul>
+      {inView.length > 80 && <p className="py-3 text-center text-sm text-mute">מוצגים 80 הראשונים — התקרבו במפה לצמצום.</p>}
     </div>
+  );
+
+  const panel = selTrail ? (
+    <SelectionPanel
+      trail={selTrail}
+      segmentId={sel.segmentId}
+      progress={progress}
+      onSelectSegment={(id) => select({ trailId: selTrail.id, segmentId: id }, true)}
+      onClose={() => select({ trailId: null, segmentId: null })}
+    />
+  ) : (
+    list
+  );
+
+  return (
+    <div className="relative h-[calc(100dvh-var(--nav-h)-var(--safe-bottom))] lg:h-[calc(100dvh-4rem)] flex flex-col">
+      <DataNotice data={data} />
+      <div className="relative flex-1 lg:flex lg:flex-row">
+        <aside className="hidden lg:block w-[420px] shrink-0 border-l hairline overflow-y-auto bg-paper pt-5" aria-label="רשימת שבילים">
+          {panel}
+        </aside>
+        <div className="absolute inset-0 lg:relative lg:inset-auto lg:flex-1">
+          <TrailMap
+            className="absolute inset-0"
+            trails={filtered}
+            completed={progress.completedSegments}
+            selection={sel}
+            onSelect={(s) => select(s)}
+            onViewChange={setView}
+            focus={focus}
+          />
+          <div className="lg:hidden absolute top-0 inset-x-0 pt-[calc(var(--safe-top)+0.75rem)] px-4 pointer-events-none flex justify-start">
+            <Link href="/record" className="pointer-events-auto rounded-full bg-slate text-paper px-4 py-2.5 text-[13px] font-bold shadow-sm">
+              הקלטת טיול
+            </Link>
+          </div>
+        </div>
+      </div>
+      <BottomSheet snap={snap} onSnap={setSnap} label={selTrail ? `פרטי ${selTrail.nameHe}` : "רשימת שבילים"}>
+        {panel}
+      </BottomSheet>
+    </div>
+  );
+}
+
+function TrailRow({ t, p, onClick }: { t: Trail; p: { done: number; total: number }; onClick: () => void }) {
+  return (
+    <li>
+      <button onClick={onClick} className="w-full py-3.5 text-start group">
+        <div className="flex items-baseline justify-between gap-3">
+          <span className="font-display text-[1.15rem] text-slate group-hover:text-sienna-ink transition-colors">{t.nameHe}</span>
+          <span className="shrink-0 text-sm text-mute">
+            <TrailDistance t={t} />
+          </span>
+        </div>
+        <div className="mt-1 flex items-center justify-between gap-3 text-[13px] text-mute">
+          <span>
+            {regionText(t)} · {t.segments.length} {t.segments.length === 1 ? "מקטע" : "מקטעים"}
+            {!t.lines.length && " · ללא גאומטריה"}
+          </span>
+          {p.done > 0 && (
+            <span className="font-bold text-olive-ink">
+              {p.done}/{p.total}
+            </span>
+          )}
+        </div>
+        {p.done > 0 && (
+          <div className="mt-2">
+            <ProgressBar value={p.done / p.total} />
+          </div>
+        )}
+      </button>
+    </li>
   );
 }
