@@ -36,3 +36,6 @@ Without these variables the app is fully usable in local mode; data stays on the
 * Elevation gain is shown only where an official source publishes it — there is no DEM processing yet.
 * Terrain type is not available as verified data, so there is no terrain filter.
 * Landscape art is original vector illustration; no photography was included because licences could not be verified. Users can add their own photos.
+
+### Snapshot
+`data/snapshot/trails.json` is the last verified import (OSM data, ODbL). When a build's fresh import has fewer routes — usually because public Overpass servers are busy — the build serves the snapshot instead, re-applying the current official catalog. Refresh it by copying a good `public/data/trails.json` over it.

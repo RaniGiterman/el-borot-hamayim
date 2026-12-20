@@ -484,9 +484,20 @@ async function main() {
   report.durationMs = Date.now() - started;
 
   await fs.mkdir(OUT_DIR, { recursive: true });
-  const existing = await fs.readFile(path.join(OUT_DIR, "trails.json"), "utf8").then(JSON.parse).catch(() => null);
-  if (!report.ok && existing && existing.report?.ok && !existing.demo) {
-    console.warn("[ingest] Overpass unavailable — keeping previously imported data.");
+  // Last verified import, committed to the repo. Used when a fresh import is worse (public servers down or busy).
+  const snapshot = await fs.readFile(path.join(ROOT, "data", "snapshot", "trails.json"), "utf8").then(JSON.parse).catch(() => null);
+  if (snapshot && !snapshot.demo && snapshot.report?.ok && (!report.ok || report.routes < snapshot.report.routes)) {
+    console.warn(`[ingest] fresh import (${report.routes} routes) is weaker than the snapshot (${snapshot.report.routes}) — using the snapshot from ${snapshot.report.generatedAt}.`);
+    // Re-apply the current catalog's official facts to the snapshot geometry.
+    const byId = new Map(trails.map((t) => [t.id, t]));
+    snapshot.trails = snapshot.trails.map((t) => {
+      const fresh = byId.get(t.id);
+      t = { ...t, region: t.bbox ? regionOf(t.bbox) : t.region };
+      return fresh && fresh.curated ? { ...t, official: fresh.official, sources: fresh.sources, safety: fresh.safety, segmentsNote: fresh.segmentsNote, verifiedAt: fresh.verifiedAt } : t;
+    });
+    snapshot.report = { ...snapshot.report, servedFromSnapshot: true, lastAttempt: { at: report.generatedAt, error: report.error, routes: report.routes } };
+    await fs.writeFile(path.join(OUT_DIR, "trails.json"), JSON.stringify(snapshot));
+    await fs.writeFile(path.join(OUT_DIR, "ingest-report.json"), JSON.stringify(snapshot.report, null, 2));
     return;
   }
   await fs.writeFile(path.join(OUT_DIR, "trails.json"), JSON.stringify({ demo: false, report, trails }));
