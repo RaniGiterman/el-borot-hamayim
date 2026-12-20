@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useAppState, useHydrated } from "@/lib/store";
 import { LogoMark } from "./brand";
+import AchievementToast from "./AchievementToast";
 import Onboarding from "./Onboarding";
 import Splash from "./Splash";
 
@@ -71,6 +72,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               <NavPills path={path} />
             </div>
           </nav>
+          <AchievementToast />
         </div>
       )}
       {splash && <Splash onDone={endSplash} />}

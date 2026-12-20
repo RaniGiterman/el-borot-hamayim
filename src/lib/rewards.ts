@@ -1,12 +1,13 @@
 import type { Activity, Difficulty, Segment, Trail } from "./types";
 
 /**
- * מוצ׳ילות — scoring system, version 1.
+ * מוצ׳ילות — scoring system, version 2.
  *
  * Deterministic and transparent:
  *   base       = segment km × 10
  *   multiplier = by official difficulty (unknown → 1.0)
- *   elevation  = +5 per 100 m official gain, capped at +50 (0 when unavailable)
+ *   elevation  = +5 per 100 m gain, capped at +50 — official gain, else the SRTM
+ *                estimate computed at build time (0 when neither exists)
  *   total      = round(base × multiplier + elevation)
  *
  * Distance uses the official segment length when published, otherwise the
@@ -15,7 +16,7 @@ import type { Activity, Difficulty, Segment, Trail } from "./types";
  * conditions, so nothing about how fast or in what weather you walked can
  * earn more. Re-hiking a segment is recorded in the journal without reward.
  */
-export const SCORING_VERSION = 1;
+export const SCORING_VERSION = 2;
 
 export const DIFFICULTY_MULTIPLIER: Record<Difficulty, number> = {
   easy: 1.0,
@@ -56,8 +57,22 @@ export function segmentDifficulty(seg: Segment, trail?: Trail): Difficulty | nul
 }
 
 export function segmentElevationGain(seg: Segment, trail?: Trail): number | null {
-  if (trail && trail.segments.length === 1) return trail.official.elevationGainM ?? null;
+  if (trail && trail.segments.length === 1) return trail.official.elevationGainM ?? trail.gainEstimate ?? null;
   return null;
+}
+
+export function scoreFor(seg: Segment, trail: Trail): RewardBreakdown {
+  return scoreSegment(segmentKm(seg, trail), segmentDifficulty(seg, trail), segmentElevationGain(seg, trail));
+}
+
+/** Backpacks still available on a trail (segments not yet completed). */
+export function potentialPoints(trail: Trail, completed: Set<string>): number {
+  return trail.segments.filter((s) => !completed.has(s.id)).reduce((a, s) => a + scoreFor(s, trail).total, 0);
+}
+
+/** Full value of a trail if every segment is completed. */
+export function trailValue(trail: Trail): number {
+  return trail.segments.reduce((a, s) => a + scoreFor(s, trail).total, 0);
 }
 
 export interface RewardBreakdown {
@@ -104,11 +119,12 @@ export function buildLedger(acts: Activity[], index: Map<string, SegmentIndexEnt
   const seen = new Set<string>();
   const ledger: RewardTx[] = [];
   for (const a of sortActivities(acts)) {
-    for (const sid of a.segmentIds) {
+    for (const raw of a.segmentIds) {
+      const entry = index.get(raw);
+      if (!entry) continue; // segment no longer in catalog — kept in journal, no reward
+      const sid = entry.seg.id; // merged duplicates resolve to one canonical segment
       if (seen.has(sid)) continue;
       seen.add(sid);
-      const entry = index.get(sid);
-      if (!entry) continue; // segment no longer in catalog — kept in journal, no reward
       const br = scoreSegment(
         segmentKm(entry.seg, entry.trail),
         segmentDifficulty(entry.seg, entry.trail),

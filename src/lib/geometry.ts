@@ -78,6 +78,14 @@ function toGeo(members: Member[]): Geo | null {
   return { lines, km: +km.toFixed(2), bbox };
 }
 
+/** Geometry prepared at build time (fast, same origin, works offline once cached). */
+async function viaBuild(id: number): Promise<Geo | null> {
+  const r = await fetch(`/data/geo/${id}.json`);
+  if (!r.ok) return null;
+  const j = (await r.json()) as Geo;
+  return j.lines?.length ? j : null;
+}
+
 async function viaOverpass(id: number): Promise<Geo | null> {
   for (const url of ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"]) {
     try {
@@ -118,7 +126,7 @@ export function loadGeometry(id: number): Promise<Geo | null> {
     inflight.set(
       id,
       (async () => {
-        const g = (await viaOsmApi(id).catch(() => null)) ?? (await viaOverpass(id));
+        const g = (await viaBuild(id).catch(() => null)) ?? (await viaOsmApi(id).catch(() => null)) ?? (await viaOverpass(id));
         if (g) {
           cache.delete(id);
           cache.set(id, g);

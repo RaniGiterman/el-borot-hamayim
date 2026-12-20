@@ -49,7 +49,7 @@ export default function FilterBar({
           id={compact ? "q-map" : "q-list"}
           type="search"
           className="field flex-1"
-          placeholder="חיפוש שביל או מקטע"
+          placeholder="שביל, מקטע או אזור"
           value={value.q}
           onChange={(e) => set("q", e.target.value)}
           enterKeyHint="search"
@@ -78,9 +78,19 @@ export default function FilterBar({
             value={value.dist}
             onChange={(v) => set("dist", v as Filters["dist"])}
             opts={[
-              { v: "short", l: "עד 15 ק״מ" },
+              { v: "xs", l: "עד 5 ק״מ" },
+              { v: "short", l: "5–15 ק״מ" },
               { v: "mid", l: "15–60 ק״מ" },
               { v: "long", l: "מעל 60 ק״מ" },
+            ]}
+          />
+          <Group
+            title="סוג מסלול"
+            value={value.type}
+            onChange={(v) => set("type", v as Filters["type"])}
+            opts={[
+              { v: "loop", l: "מעגלי" },
+              { v: "linear", l: "קווי" },
             ]}
           />
           <Group
@@ -88,16 +98,6 @@ export default function FilterBar({
             value={value.season}
             onChange={(v) => set("season", v as Filters["season"])}
             opts={(["סתיו", "חורף", "אביב", "קיץ"] as const).map((s) => ({ v: s, l: s }))}
-          />
-          <Group
-            title="ההתקדמות שלי"
-            value={value.status}
-            onChange={(v) => set("status", v as Filters["status"])}
-            opts={[
-              { v: "todo", l: "טרם התחלתי" },
-              { v: "progress", l: "בתהליך" },
-              { v: "done", l: "הושלמו" },
-            ]}
           />
           <div className="flex items-center justify-between">
             <span className="text-sm text-mute">

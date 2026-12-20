@@ -1,11 +1,13 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
+import MarkedSheet from "./MarkedSheet";
 import type { Progress } from "@/lib/data";
 import { toggleSegment } from "@/lib/completion";
 import { trailKm } from "@/lib/filters";
 import { formatKm } from "@/lib/geo";
-import { scoreSegment, segmentDifficulty, segmentElevationGain, segmentKm } from "@/lib/rewards";
+import { potentialPoints, scoreFor, segmentDifficulty, segmentKm } from "@/lib/rewards";
 import type { Trail } from "@/lib/types";
 import { difficultyText, ProgressBar, regionText, TrailArt } from "./bits";
 import { Backpack } from "./brand";
@@ -30,20 +32,24 @@ export default function SelectionPanel({
   const seg = segmentId ? trail.segments.find((s) => s.id === segmentId) ?? null : single ? trail.segments[0] : null;
   const b = progress.byTrail.get(trail.id) ?? { done: 0, total: trail.segments.length };
   const done = seg ? progress.completedSegments.has(seg.id) : false;
-  const score = seg ? scoreSegment(segmentKm(seg, trail), segmentDifficulty(seg, trail), segmentElevationGain(seg, trail)).total : null;
+  const score = seg ? scoreFor(seg, trail).total : potentialPoints(trail, progress.completedSegments);
+  const [marked, setMarked] = useState<{ gained: number; activityId: string } | null>(null);
+  const estimate = seg?.kmQuality === "estimate";
   const km = seg && !single ? segmentKm(seg, trail) : trailKm(trail);
 
   function onToggle() {
     if (!seg) return;
+    const gained = done ? 0 : scoreFor(seg, trail).total;
     const r = toggleSegment(seg.id);
     if (r.kind === "in-activity") router.push(`/journal/${r.activityId}`);
+    else if (r.kind === "added") setMarked({ gained, activityId: r.activityId });
   }
 
   return (
     <div className="px-4 pb-5">
       <div className="relative">
         <TrailArt t={trail} className="h-40 w-full" rounded="rounded-[22px]" credit />
-        <button onClick={onClose} className="glass absolute top-2.5 right-2.5 rounded-full px-3.5 py-1.5 text-[13px] font-bold text-slate" aria-label="סגירה">
+        <button onClick={onClose} className="glass absolute top-2.5 right-2.5 rounded-full px-3.5 min-h-[40px] text-[13px] font-bold text-slate" aria-label="סגירה">
           סגירה
         </button>
       </div>
@@ -56,16 +62,21 @@ export default function SelectionPanel({
       )}
 
       <div className="mt-3 flex flex-wrap gap-2">
-        {km != null && <Chip strong>{formatKm(km, km < 20 ? 1 : 0)} ק״מ</Chip>}
-        <Chip>{regionText(trail)}</Chip>
-        {seg && segmentDifficulty(seg, trail) && <Chip>{difficultyText(segmentDifficulty(seg, trail))}</Chip>}
-        {score != null && score > 0 && (
-          <Chip>
-            <Backpack size={15} muted={!done} />
-            <span className="num">{score}</span>
+        {km != null && (
+          <Chip strong>
+            {estimate && "~"}
+            {formatKm(km, km < 20 ? 1 : 0)} ק״מ{estimate && " · אומדן"}
           </Chip>
         )}
-        {loadingLine && <Chip>טוען מסלול…</Chip>}
+        <Chip>{regionText(trail)}</Chip>
+        {seg && segmentDifficulty(seg, trail) && <Chip>{difficultyText(segmentDifficulty(seg, trail))}</Chip>}
+        {score > 0 && !done && (
+          <Chip>
+            <span className="num signed">+{score.toLocaleString("he-IL")}</span>
+            <Backpack size={15} />
+          </Chip>
+        )}
+        {loadingLine && <Chip>טוען קו…</Chip>}
       </div>
 
       {!single && !seg && (
@@ -94,12 +105,12 @@ export default function SelectionPanel({
 
       <div className="mt-5 flex gap-2.5">
         {seg && (
-          <button className={`btn flex-1 ${done ? "bg-olive text-white" : "btn-accent"}`} onClick={onToggle}>
-            {done ? "הושלם ✓" : "סימון כהושלם"}
+          <button className={`btn flex-1 min-h-[50px] ${done ? "bg-olive text-white" : "btn-accent"}`} onClick={onToggle} aria-pressed={done}>
+            {done ? "עשיתי ✓" : "סימון שעשיתי"}
           </button>
         )}
         <Link className={`btn ${seg ? "btn-quiet bg-white/60" : "btn-accent flex-1"}`} href={`/trails/${trail.id}`}>
-          לעמוד השביל
+          {seg ? "פרטים" : "לעמוד המסלול"}
         </Link>
         {seg && !single && (
           <button className="btn btn-quiet bg-white/60" onClick={() => onSelectSegment(null)}>
@@ -107,6 +118,7 @@ export default function SelectionPanel({
           </button>
         )}
       </div>
+      {marked && <MarkedSheet gained={marked.gained} activityId={marked.activityId} onClose={() => setMarked(null)} />}
     </div>
   );
 }

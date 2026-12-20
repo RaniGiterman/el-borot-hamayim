@@ -92,45 +92,83 @@ export function PageHeader({ eyebrow, title, children }: { eyebrow?: string; tit
   );
 }
 
-const BLAZE: Record<string, string> = {
-  red: "#DA525D",
-  blue: "#3E7CB1",
-  green: "#4E8A3E",
-  black: "#2A2F31",
-  orange: "#E08A2B",
-  purple: "#8B5CB8",
-  yellow: "#E6B422",
-  brown: "#8A5A2B",
-};
+export function blazeStripes(t: Trail): string[] {
+  if (t.marking?.s?.length) return t.marking.s;
+  return ["#FFFFFF", "#DA525D", "#FFFFFF"];
+}
 
-export function blazeColour(t: Trail): string {
-  const c = (t.colour || "").toLowerCase();
-  if (BLAZE[c]) return BLAZE[c];
-  if (/^#[0-9a-f]{3,6}$/.test(c)) return c;
-  if (t.id === "israel-national-trail") return "#3E7CB1";
-  if (t.id === "sovev-kinneret" || t.id === "yam-le-yam") return "#8B5CB8";
-  if (t.id === "golan-trail") return "#4E8A3E";
-  return BLAZE.red;
+export function Blaze({ t, className = "" }: { t: Trail; className?: string }) {
+  const s = blazeStripes(t);
+  return (
+    <span
+      className={`blaze inline-block rounded-[22%] ${className}`}
+      style={{ ["--b1" as string]: s[0], ["--b2" as string]: s[1], ["--b3" as string]: s[2] ?? s[0] }}
+      aria-label={t.marking?.he ? `סימון ${t.marking.he}` : undefined}
+      role={t.marking?.he ? "img" : undefined}
+    />
+  );
+}
+
+/** The real route outline, drawn from its geometry. */
+export function RouteGlyph({ lines, stroke = "#DA525D", className = "" }: { lines: [number, number][][]; stroke?: string; className?: string }) {
+  const all = lines.flat();
+  if (all.length < 2) return null;
+  const k = Math.cos(((all.reduce((a, p) => a + p[1], 0) / all.length) * Math.PI) / 180);
+  const xs = all.map((p) => p[0] * k),
+    ys = all.map((p) => p[1]);
+  const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const W = 100,
+    H = 100,
+    pad = 12;
+  const sc = Math.min((W - 2 * pad) / (maxX - minX || 1e-6), (H - 2 * pad) / (maxY - minY || 1e-6));
+  const ox = (W - (maxX - minX) * sc) / 2,
+    oy = (H - (maxY - minY) * sc) / 2;
+  return (
+    <svg viewBox="0 0 100 100" className={className} aria-hidden="true" preserveAspectRatio="xMidYMid meet">
+      {lines.map((l, i) => (
+        <polyline key={i} fill="none" stroke={stroke} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" points={l.map(([x, y]) => `${(ox + (x * k - minX) * sc).toFixed(1)},${(oy + (maxY - y) * sc).toFixed(1)}`).join(" ")} />
+      ))}
+    </svg>
+  );
 }
 
 /**
- * Real photograph when one exists (Wikipedia / Wikimedia Commons, credited),
- * otherwise the trail's own blaze — white · colour · white — as its emblem.
+ * A vetted real photograph (credited). Without one: the route's real outline and
+ * its trail blaze — never a stand-in photo of somewhere else.
  */
-export function TrailArt({ t, className = "", credit = false, rounded = "" }: { t: Trail; className?: string; credit?: boolean; rounded?: string }) {
+export function TrailArt({ t, className = "", credit = false, rounded = "", sizes = "100vw", blaze = true }: { t: Trail; className?: string; credit?: boolean; rounded?: string; sizes?: string; blaze?: boolean }) {
   const [broken, setBroken] = useState(false);
   const pos = /\babsolute\b/.test(className) ? "" : "relative";
   if (t.photo && !broken)
     return (
       <div className={`${pos} overflow-hidden bg-dune ${rounded} ${className}`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={t.photo.url} alt={t.nameHe} loading="lazy" decoding="async" onError={() => setBroken(true)} className="absolute inset-0 h-full w-full object-cover" />
-        {credit && <span className="absolute bottom-1.5 left-2 max-w-[70%] truncate text-[9px] text-white/75 drop-shadow">© {t.photo.credit}</span>}
+        <img
+          src={t.photo.small ?? t.photo.url}
+          srcSet={t.photo.small ? `${t.photo.small} 480w, ${t.photo.url} 1280w` : undefined}
+          sizes={sizes}
+          alt={t.nameHe}
+          loading="lazy"
+          decoding="async"
+          onError={() => setBroken(true)}
+          className="absolute inset-0 h-full w-full object-cover"
+        />
+        {credit && <span className="absolute bottom-1.5 left-2 max-w-[70%] truncate text-[9px] text-white/80 drop-shadow">© {t.photo.credit}</span>}
       </div>
     );
+  const outline = t.lines.length ? t.lines : t.shape ?? [];
   return (
-    <div className={`${pos} overflow-hidden bg-sand grid place-items-center ${rounded} ${className}`} aria-hidden="true">
-      <span className="blaze block h-[42%] max-h-24 aspect-[3/2] rounded-[22%] shadow-[0_4px_14px_rgba(31,42,46,.18)]" style={{ ["--blaze" as string]: blazeColour(t) }} />
+    <div className={`${pos} overflow-hidden bg-sand ${rounded} ${className}`} aria-hidden="true">
+      {outline.length ? (
+        <>
+          <RouteGlyph lines={outline} className="absolute inset-0 h-full w-full" />
+          {blaze && <Blaze t={t} className="absolute bottom-[10%] right-[8%] h-[14%] max-h-6 min-h-3 aspect-[3/2]" />}
+        </>
+      ) : (
+        <div className="absolute inset-0 grid place-items-center">
+          <Blaze t={t} className="h-[30%] max-h-12 aspect-[3/2]" />
+        </div>
+      )}
     </div>
   );
 }

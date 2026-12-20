@@ -1,12 +1,15 @@
 "use client";
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource, LngLatBoundsLike, Map as MLMap } from "maplibre-gl";
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { hasWebGL2, lineFeatures, pointFeatures, SELECTED_COLOUR, STATUS_COLOUR } from "@/lib/mapFeatures";
 import type { BBox, Trail } from "@/lib/types";
+
+const FallbackMap = dynamic(() => import("./FallbackMap"), { ssr: false, loading: () => <div className="absolute inset-0 skeleton" /> });
 
 if (typeof window !== "undefined") {
   maplibregl.setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
-  // Correct right-to-left shaping for Hebrew labels.
   if (maplibregl.getRTLTextPluginStatus() === "unavailable") maplibregl.setRTLTextPlugin("/maplibre/rtl-text.js", true).catch(() => {});
 }
 
@@ -17,18 +20,12 @@ export const ISRAEL_BOUNDS: LngLatBoundsLike = [
 
 const STYLE_URL = process.env.NEXT_PUBLIC_MAP_STYLE_URL || "https://tiles.openfreemap.org/styles/liberty";
 
-const C = {
-  idle: "#DA525D",
-  done: "#6B7140",
-  sel: "#BB7125",
-  casing: "#FFFFFF",
-  track: "#34454C",
-};
-
 export interface MapSelection {
   trailId: string | null;
   segmentId: string | null;
 }
+
+type Pad = { top: number; bottom: number; left: number; right: number };
 
 interface Props {
   trails: Trail[];
@@ -42,75 +39,90 @@ interface Props {
   showControls?: boolean;
   showPoints?: boolean;
   className?: string;
+  /** Show only routes the user has started or completed. */
   onlyCompleted?: boolean;
-  fitPadding?: { top: number; bottom: number; left: number; right: number };
+  fitPadding?: Pad;
 }
 
-function lineFeatures(trails: Trail[], completed: Set<string>, onlyCompleted: boolean) {
-  const features: GeoJSON.Feature[] = [];
-  for (const t of trails) {
-    const segsWithGeo = t.segments.filter((s) => s.lines.length);
-    if (segsWithGeo.length && segsWithGeo.length === t.segments.length) {
-      for (const s of segsWithGeo) {
-        const done = completed.has(s.id);
-        if (onlyCompleted && !done) continue;
-        features.push({ type: "Feature", properties: { trailId: t.id, segId: s.id, done }, geometry: { type: "MultiLineString", coordinates: s.lines } });
-      }
-    } else if (t.lines.length) {
-      const done = t.segments.length > 0 && t.segments.every((s) => completed.has(s.id));
-      if (onlyCompleted && !done) continue;
-      features.push({ type: "Feature", properties: { trailId: t.id, segId: "", done }, geometry: { type: "MultiLineString", coordinates: t.lines } });
-    }
-  }
-  return { type: "FeatureCollection" as const, features };
-}
-
-function pointFeatures(trails: Trail[], completed: Set<string>) {
-  const features: GeoJSON.Feature[] = [];
-  for (const t of trails) {
-    const p = t.start ?? t.center;
-    if (!p) continue;
-    const done = t.segments.some((s) => completed.has(s.id));
-    features.push({ type: "Feature", properties: { trailId: t.id, done, major: t.kind === "local" ? 0 : 1 }, geometry: { type: "Point", coordinates: p } });
-  }
-  return { type: "FeatureCollection" as const, features };
-}
-
-/** Warm summer palette; keeps only the big place names so the trails stay readable. */
+/** Summer palette on the vector basemap; only big place names stay, so trails read clearly. */
 function summerStyle(map: MLMap) {
   for (const l of map.getStyle().layers ?? []) {
     const id = l.id.toLowerCase();
     try {
       if (l.type === "symbol") {
-        const keep = /^(label_city|label_country|water_name|label_state)/.test(id);
-        if (!keep) map.setLayoutProperty(l.id, "visibility", "none");
+        if (!/^(label_city|label_country|water_name|label_state)/.test(id)) map.setLayoutProperty(l.id, "visibility", "none");
         else {
-          map.setPaintProperty(l.id, "text-color", "#3F4F55");
-          map.setPaintProperty(l.id, "text-halo-color", "rgba(255,250,240,.9)");
+          map.setPaintProperty(l.id, "text-color", "#3D5257");
+          map.setPaintProperty(l.id, "text-halo-color", "rgba(250,248,244,.92)");
           map.setPaintProperty(l.id, "text-halo-width", 1.4);
         }
         continue;
       }
-      if (l.type === "fill-extrusion") {
+      if (l.type === "fill-extrusion" || (l.type === "line" && /(boundary|admin)/.test(id))) {
         map.setLayoutProperty(l.id, "visibility", "none");
         continue;
       }
-      if (l.type === "background") map.setPaintProperty(l.id, "background-color", "#F6ECD6");
-      else if (l.type === "fill" && id.includes("water")) map.setPaintProperty(l.id, "fill-color", "#7FCDE3");
-      else if (l.type === "line" && /water|river|stream/.test(id)) map.setPaintProperty(l.id, "line-color", "#8FD3E6");
-      else if (l.type === "fill" && /(wood|forest)/.test(id)) map.setPaintProperty(l.id, "fill-color", "#C3DB9A");
-      else if (l.type === "fill" && /(park|grass|meadow|scrub|landcover)/.test(id)) map.setPaintProperty(l.id, "fill-color", "#DCE9B4");
-      else if (l.type === "fill" && /(sand|beach|bare)/.test(id)) map.setPaintProperty(l.id, "fill-color", "#F3DDB0");
-      else if (l.type === "fill" && /(residential|landuse|built)/.test(id)) map.setPaintProperty(l.id, "fill-color", "#F0E3CB");
-      else if (l.type === "fill" && id.includes("building")) map.setPaintProperty(l.id, "fill-color", "#EADBC2");
-      else if (l.type === "line" && /(boundary|admin)/.test(id)) map.setLayoutProperty(l.id, "visibility", "none");
+      if (l.type === "background") map.setPaintProperty(l.id, "background-color", "#F3EEE4");
+      else if (l.type === "fill" && id.includes("water")) map.setPaintProperty(l.id, "fill-color", "#9BD5D4");
+      else if (l.type === "line" && /water|river|stream/.test(id)) map.setPaintProperty(l.id, "line-color", "#8ECFCD");
+      else if (l.type === "fill" && /(wood|forest)/.test(id)) map.setPaintProperty(l.id, "fill-color", "#C4D3AE");
+      else if (l.type === "fill" && /(park|grass|meadow|scrub|landcover)/.test(id)) map.setPaintProperty(l.id, "fill-color", "#DCE5C6");
+      else if (l.type === "fill" && /(sand|beach|bare)/.test(id)) map.setPaintProperty(l.id, "fill-color", "#EBDCBD");
+      else if (l.type === "fill" && /(residential|landuse|built)/.test(id)) map.setPaintProperty(l.id, "fill-color", "#EDE6D9");
+      else if (l.type === "fill" && id.includes("building")) map.setPaintProperty(l.id, "fill-color", "#E5DCCB");
     } catch {
-      /* layers with expression-only paint keep their defaults */
+      /* expression-only paint keeps its default */
     }
   }
 }
 
-export default function TrailMap({
+const statusColour: maplibregl.ExpressionSpecification = ["match", ["get", "status"], "done", STATUS_COLOUR.done, "progress", STATUS_COLOUR.progress, STATUS_COLOUR.todo];
+
+export default function TrailMap(props: Props) {
+  const [mode, setMode] = useState<"probe" | "vector" | "fallback">("probe");
+  const [reason, setReason] = useState<string | null>(null);
+  useEffect(() => {
+    if (hasWebGL2()) setMode("vector");
+    else {
+      setReason("מפה בסיסית");
+      setMode("fallback");
+    }
+  }, []);
+  if (mode === "probe")
+    return (
+      <div className={props.className || "relative"}>
+        <div className="absolute inset-0 skeleton" />
+      </div>
+    );
+  if (mode === "fallback")
+    return (
+      <div className={props.className || "relative"}>
+        <FallbackMap
+          trails={props.trails}
+          completed={props.completed}
+          selection={props.selection}
+          onSelect={props.onSelect}
+          onViewChange={props.onViewChange}
+          focus={props.focus}
+          onlyMine={props.onlyCompleted}
+          showPoints={props.showPoints}
+          reason={reason}
+          onRetry={() => (hasWebGL2() ? setMode("vector") : setReason("המכשיר עדיין לא תומך במפה המלאה — מוצגת מפה בסיסית"))}
+        />
+      </div>
+    );
+  return (
+    <VectorMap
+      {...props}
+      onFail={(r) => {
+        setReason(r);
+        setMode("fallback");
+      }}
+    />
+  );
+}
+
+function VectorMap({
   trails,
   completed,
   selection,
@@ -124,21 +136,21 @@ export default function TrailMap({
   className = "",
   onlyCompleted = false,
   fitPadding = { top: 40, bottom: 40, left: 40, right: 40 },
-}: Props) {
+  onFail,
+}: Props & { onFail: (reason: string) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
   const [ready, setReady] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
   const [locMsg, setLocMsg] = useState<string | null>(null);
   const meMarker = useRef<maplibregl.Marker | null>(null);
   const padRef = useRef(fitPadding);
   padRef.current = fitPadding;
-  const cb = useRef({ onSelect, onViewChange });
-  cb.current = { onSelect, onViewChange };
+  const cb = useRef({ onSelect, onViewChange, onFail });
+  cb.current = { onSelect, onViewChange, onFail };
 
   const lines = useMemo(() => lineFeatures(trails, completed, onlyCompleted), [trails, completed, onlyCompleted]);
-  const points = useMemo(() => (showPoints ? pointFeatures(trails, completed) : { type: "FeatureCollection" as const, features: [] }), [trails, completed, showPoints]);
+  const points = useMemo(() => (showPoints ? pointFeatures(trails, completed, onlyCompleted) : { type: "FeatureCollection" as const, features: [] }), [trails, completed, showPoints, onlyCompleted]);
 
   useEffect(() => {
     if (!ref.current) return;
@@ -158,73 +170,55 @@ export default function TrailMap({
         dragRotate: false,
         pitchWithRotate: false,
       });
-    } catch {
-      setFailed("הדפדפן לא תומך בהצגת מפה.");
+    } catch (e) {
+      cb.current.onFail(`מפה בסיסית (${String((e as Error)?.message || "שגיאת תצוגה").slice(0, 40)})`);
       return;
     }
     mapRef.current = map;
     map.touchZoomRotate.disableRotation();
+    const styleTimer = setTimeout(() => {
+      if (!map.isStyleLoaded()) cb.current.onFail("מפה בסיסית — רקע המפה לא נטען");
+    }, 15000);
+    map.getCanvas().addEventListener("webglcontextlost", () => cb.current.onFail("מפה בסיסית — תצוגת המפה נעצרה"));
 
     map.on("load", () => {
+      clearTimeout(styleTimer);
       summerStyle(map);
 
-      map.addSource("trails", { type: "geojson", data: lines, attribution: "© OpenStreetMap" });
-      map.addLayer({ id: "trails-casing", type: "line", source: "trails", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": C.casing, "line-width": ["interpolate", ["linear"], ["zoom"], 7, 3.5, 13, 8] } });
-      map.addLayer({
-        id: "trails-line",
-        type: "line",
-        source: "trails",
-        layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": ["case", ["get", "done"], C.done, C.idle], "line-width": ["interpolate", ["linear"], ["zoom"], 7, 2, 13, 4.5] },
-      });
-      map.addLayer({ id: "trails-glow", type: "line", source: "trails", filter: ["==", ["get", "segId"], "__none__"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": C.sel, "line-width": ["interpolate", ["linear"], ["zoom"], 7, 10, 13, 18], "line-opacity": 0.28, "line-blur": 4 } });
-      map.addLayer({ id: "trails-selected", type: "line", source: "trails", filter: ["==", ["get", "segId"], "__none__"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": C.sel, "line-width": ["interpolate", ["linear"], ["zoom"], 7, 3.6, 13, 7] } });
+      map.addSource("trails", { type: "geojson", data: lines });
+      const width = (thin: number, thick: number): maplibregl.ExpressionSpecification => ["interpolate", ["linear"], ["zoom"], 7, thin, 13, thick];
+      const visible: maplibregl.FilterSpecification = ["any", ["==", ["get", "outline"], 0], [">=", ["zoom"], 9]];
+      map.addLayer({ id: "trails-casing", type: "line", source: "trails", filter: visible, layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#FFFFFF", "line-width": width(3.4, 8) } });
+      map.addLayer({ id: "trails-line", type: "line", source: "trails", filter: visible, layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": statusColour, "line-width": width(1.8, 4.5) } });
+      map.addLayer({ id: "trails-glow", type: "line", source: "trails", filter: ["==", ["get", "segId"], "__none__"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": SELECTED_COLOUR, "line-width": width(10, 18), "line-opacity": 0.18, "line-blur": 4 } });
+      map.addLayer({ id: "trails-selected", type: "line", source: "trails", filter: ["==", ["get", "segId"], "__none__"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": SELECTED_COLOUR, "line-width": width(3.6, 7) } });
       map.addLayer({ id: "trails-hit", type: "line", source: "trails", paint: { "line-color": "#000", "line-opacity": 0, "line-width": 20 } });
 
-      map.addSource("points", { type: "geojson", data: points, cluster: true, clusterRadius: 44, clusterMaxZoom: 11 });
+      map.addSource("points", { type: "geojson", data: points, cluster: true, clusterRadius: 42, clusterMaxZoom: 10 });
       map.addLayer({
         id: "clusters",
         type: "circle",
         source: "points",
         filter: ["has", "point_count"],
-        paint: {
-          "circle-color": "#DA525D",
-          "circle-opacity": 0.92,
-          "circle-radius": ["step", ["get", "point_count"], 15, 20, 19, 100, 24, 400, 30],
-          "circle-stroke-color": "#FFFFFF",
-          "circle-stroke-width": 3,
-        },
+        paint: { "circle-color": "#DA525D", "circle-radius": ["step", ["get", "point_count"], 14, 20, 18, 100, 23, 400, 28], "circle-stroke-color": "#FFFFFF", "circle-stroke-width": 2.5 },
       });
-      map.addLayer({
-        id: "cluster-count",
-        type: "symbol",
-        source: "points",
-        filter: ["has", "point_count"],
-        layout: { "text-field": ["get", "point_count_abbreviated"], "text-font": ["Noto Sans Bold"], "text-size": 13, "text-allow-overlap": true },
-        paint: { "text-color": "#FFFFFF" },
-      });
+      map.addLayer({ id: "cluster-count", type: "symbol", source: "points", filter: ["has", "point_count"], layout: { "text-field": ["get", "point_count_abbreviated"], "text-font": ["Noto Sans Bold"], "text-size": 13, "text-allow-overlap": true }, paint: { "text-color": "#FFFFFF" } });
       map.addLayer({
         id: "point",
         type: "circle",
         source: "points",
         filter: ["!", ["has", "point_count"]],
         paint: {
-          "circle-color": ["case", ["get", "done"], C.done, C.idle],
+          "circle-color": statusColour,
           "circle-radius": ["interpolate", ["linear"], ["zoom"], 7, ["case", ["==", ["get", "major"], 1], 7, 5], 14, ["case", ["==", ["get", "major"], 1], 10, 8]],
           "circle-stroke-color": "#FFFFFF",
           "circle-stroke-width": 2.5,
         },
       });
-      map.addLayer({
-        id: "point-selected",
-        type: "circle",
-        source: "points",
-        filter: ["==", ["get", "trailId"], "__none__"],
-        paint: { "circle-color": C.sel, "circle-radius": 11, "circle-stroke-color": "#FFFFFF", "circle-stroke-width": 3.5 },
-      });
+      map.addLayer({ id: "point-selected", type: "circle", source: "points", filter: ["==", ["get", "trailId"], "__none__"], paint: { "circle-color": SELECTED_COLOUR, "circle-radius": 11, "circle-stroke-color": "#FFFFFF", "circle-stroke-width": 3.5 } });
 
       map.addSource("track", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-      map.addLayer({ id: "track", type: "line", source: "track", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": C.track, "line-width": 3.5, "line-dasharray": [1, 1.6] } });
+      map.addLayer({ id: "track", type: "line", source: "track", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": SELECTED_COLOUR, "line-width": 3.5, "line-dasharray": [1, 1.6] } });
 
       if (interactive) {
         const pick = (trailId: string, segId: string | null) => cb.current.onSelect?.({ trailId, segmentId: segId || null });
@@ -243,8 +237,7 @@ export default function TrailMap({
           map.easeTo({ center: (f.geometry as GeoJSON.Point).coordinates as [number, number], zoom: zoom + 0.3, duration: 600 });
         });
         map.on("click", (e) => {
-          const hits = map.queryRenderedFeatures(e.point, { layers: ["trails-hit", "point", "clusters"] });
-          if (!hits.length) cb.current.onSelect?.({ trailId: null, segmentId: null });
+          if (!map.queryRenderedFeatures(e.point, { layers: ["trails-hit", "point", "clusters"] }).length) cb.current.onSelect?.({ trailId: null, segmentId: null });
         });
         for (const layer of ["trails-hit", "point", "clusters"]) {
           map.on("mouseenter", layer, () => (map.getCanvas().style.cursor = "pointer"));
@@ -260,12 +253,8 @@ export default function TrailMap({
       setReady(true);
     });
 
-    map.on("error", (e) => {
-      const msg = String((e as unknown as { error?: { message?: string } }).error?.message || "");
-      if (/style/i.test(msg) && !map.isStyleLoaded()) setFailed("לא ניתן לטעון את המפה. בדקו את החיבור לרשת.");
-    });
-
     return () => {
+      clearTimeout(styleTimer);
       map.remove();
       mapRef.current = null;
     };
@@ -292,8 +281,7 @@ export default function TrailMap({
   useEffect(() => {
     const m = mapRef.current;
     if (!ready || !m || !focus) return;
-    const isPoint = focus[0] === focus[2] && focus[1] === focus[3];
-    if (isPoint) m.flyTo({ center: [focus[0], focus[1]], zoom: Math.max(m.getZoom(), 12.5), duration: 800 });
+    if (focus[0] === focus[2] && focus[1] === focus[3]) m.flyTo({ center: [focus[0], focus[1]], zoom: Math.max(m.getZoom(), 12.5), duration: 800 });
     else
       m.fitBounds(
         [
@@ -325,7 +313,7 @@ export default function TrailMap({
         const ll: [number, number] = [pos.coords.longitude, pos.coords.latitude];
         if (!meMarker.current) {
           const el = document.createElement("div");
-          el.style.cssText = "width:18px;height:18px;border-radius:50%;background:#34454C;box-shadow:0 0 0 4px #fff,0 0 0 12px rgba(52,69,76,.18)";
+          el.style.cssText = "width:18px;height:18px;border-radius:50%;background:#293E43;box-shadow:0 0 0 4px #fff,0 0 0 12px rgba(41,62,67,.18)";
           meMarker.current = new maplibregl.Marker({ element: el });
         }
         meMarker.current.setLngLat(ll).addTo(m);
@@ -342,11 +330,6 @@ export default function TrailMap({
   return (
     <div className={className || "relative"}>
       <div ref={ref} style={{ position: "absolute", inset: 0 }} role="application" aria-label="מפת שבילים" />
-      {failed && (
-        <div className="absolute inset-0 grid place-items-center bg-sand p-6 text-center">
-          <p className="text-mute max-w-xs">{failed}</p>
-        </div>
-      )}
       {showControls && ready && (
         <div className="absolute left-3 flex flex-col items-start gap-2" style={{ top: "var(--map-controls-top, 0.75rem)" }}>
           {locMsg && (
@@ -354,7 +337,7 @@ export default function TrailMap({
               {locMsg}
             </p>
           )}
-          <button onClick={locate} disabled={locating} className="glass rounded-full px-4 py-2.5 text-[13px] font-bold text-slate">
+          <button onClick={locate} disabled={locating} className="glass rounded-full px-4 min-h-[44px] text-[13px] font-bold text-slate" aria-label="המיקום שלי">
             {locating ? "מאתר…" : "המיקום שלי"}
           </button>
         </div>

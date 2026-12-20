@@ -1,13 +1,32 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { getPhoto } from "@/lib/photos";
-import { canvasToBlob, compactRoute, encodeSummary, renderCard, type CardData, type CardOptions, type PublicSummary } from "@/lib/shareCard";
+import { canvasToBlob, compactRoute, encodeSummary, renderCard, type CardData, type CardOptions, type CardTemplate, type PublicSummary } from "@/lib/shareCard";
+import type { Photo } from "@/lib/types";
 import { trimEnds } from "@/lib/geo";
 import { Backpack } from "./brand";
 import PhotoThumb from "./PhotoThumb";
 
-export default function ShareStudio({ data, photoIds, fileBase }: { data: CardData; photoIds: string[]; fileBase: string }) {
+/** Licensed trail photos are fetched as blobs (Wikimedia serves CORS), so the canvas stays exportable. */
+async function fetchBlob(url: string): Promise<Blob | null> {
+  try {
+    const r = await fetch(url, { mode: "cors" });
+    return r.ok ? await r.blob() : null;
+  } catch {
+    return null;
+  }
+}
+
+const TEMPLATES: { v: CardTemplate; l: string }[] = [
+  { v: "landscape", l: "נוף" },
+  { v: "route", l: "מסלול" },
+  { v: "passport", l: "דרכון" },
+];
+
+export default function ShareStudio({ data, photoIds, fileBase, trailPhoto }: { data: CardData; photoIds: string[]; fileBase: string; trailPhoto?: Photo | null }) {
+  const canLandscape = photoIds.length > 0 || !!trailPhoto;
   const [o, setO] = useState<Omit<CardOptions, "photo">>({
+    template: canLandscape ? "landscape" : "route",
     format: "story",
     showDistance: true,
     showDuration: true,
@@ -16,7 +35,7 @@ export default function ShareStudio({ data, photoIds, fileBase }: { data: CardDa
     showRoute: true,
     hideEndpoints: true,
   });
-  const [photoId, setPhotoId] = useState<string | null>(null);
+  const [photoId, setPhotoId] = useState<string | null>(() => photoIds[0] ?? (trailPhoto ? "trail" : null));
   const [upload, setUpload] = useState<Blob | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -31,10 +50,19 @@ export default function ShareStudio({ data, photoIds, fileBase }: { data: CardDa
     (async () => {
       setBusy(true);
       try {
-        const photo = upload ?? (photoId ? (await getPhoto(photoId)) ?? null : null);
+        let credit: string | null = null;
+        let photo: Blob | null = null;
+        if (o.template === "landscape") {
+          if (upload) photo = upload;
+          else if (photoId === "trail" && trailPhoto) {
+            photo = await fetchBlob(trailPhoto.url);
+            credit = trailPhoto.credit;
+            if (!photo && alive) setMsg("תמונת המסלול לא נטענה — הכרטיס נוצר בלעדיה.");
+          } else if (photoId) photo = (await getPhoto(photoId)) ?? null;
+        }
         const svg = packRef.current?.innerHTML ?? "";
         const svgFull = svg.includes("xmlns") ? svg : svg.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"');
-        const c = await renderCard(data, { ...o, photo }, svgFull);
+        const c = await renderCard(data, { ...o, photo, photoCredit: credit }, svgFull);
         const blob = await canvasToBlob(c);
         if (!alive) return;
         blobRef.current = blob;
@@ -50,7 +78,7 @@ export default function ShareStudio({ data, photoIds, fileBase }: { data: CardDa
       alive = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [data, o, photoId, upload]);
+  }, [data, o, photoId, upload, trailPhoto]);
 
   const fname = `${fileBase}-${o.format === "story" ? "1080x1920" : "1080x1080"}.png`;
 
@@ -114,6 +142,13 @@ export default function ShareStudio({ data, photoIds, fileBase }: { data: CardDa
         </div>
       </div>
       <div className="grid gap-5">
+        <div className="flex gap-2" role="radiogroup" aria-label="תבנית">
+          {TEMPLATES.map((t) => (
+            <button key={t.v} type="button" role="radio" className="chip min-h-[44px] px-5" aria-checked={o.template === t.v} onClick={() => setO((x) => ({ ...x, template: t.v }))}>
+              {t.l}
+            </button>
+          ))}
+        </div>
         <div className="flex gap-2">
           <button type="button" className="chip" aria-pressed={o.format === "story"} onClick={() => setO((x) => ({ ...x, format: "story" }))}>
             סטורי 1080×1920
@@ -126,21 +161,25 @@ export default function ShareStudio({ data, photoIds, fileBase }: { data: CardDa
           <legend className="eyebrow mb-2">מה להציג</legend>
           <div className="flex flex-wrap gap-2">
             <Toggle k="showDistance" label="מרחק" />
-            <Toggle k="showDuration" label="משך" />
+            {data.durationMin != null && <Toggle k="showDuration" label="משך" />}
             {data.elevationM != null && <Toggle k="showElevation" label="עלייה" />}
             <Toggle k="showPoints" label="מוצ׳ילות" />
             <Toggle k="showRoute" label="קו המסלול" />
             {data.routeIsTrack && <Toggle k="hideEndpoints" label="הסתרת נקודות התחלה וסיום" />}
           </div>
         </fieldset>
+        {o.template === "landscape" && (
         <fieldset>
-          <legend className="eyebrow mb-2">רקע</legend>
+          <legend className="eyebrow mb-2">תמונה</legend>
           <div className="flex flex-wrap gap-2 items-center">
-            <button type="button" className="chip" aria-pressed={!photoId && !upload} onClick={() => (setPhotoId(null), setUpload(null))}>
-              ללא תמונה
-            </button>
+            {trailPhoto && (
+              <button type="button" onClick={() => (setUpload(null), setPhotoId("trail"))} aria-pressed={photoId === "trail" && !upload} className={`rounded-xl overflow-hidden ring-2 ${photoId === "trail" && !upload ? "ring-red" : "ring-transparent"}`} aria-label="תמונת המסלול">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={trailPhoto.small ?? trailPhoto.url} alt="" className="h-11 w-11 object-cover" />
+              </button>
+            )}
             {photoIds.map((id) => (
-              <button key={id} type="button" onClick={() => (setUpload(null), setPhotoId(id))} aria-pressed={photoId === id} className={`rounded-xl overflow-hidden ring-2 ${photoId === id ? "ring-sienna" : "ring-transparent"}`} aria-label="שימוש בתמונה כרקע">
+              <button key={id} type="button" onClick={() => (setUpload(null), setPhotoId(id))} aria-pressed={photoId === id} className={`rounded-xl overflow-hidden ring-2 ${photoId === id ? "ring-red" : "ring-transparent"}`} aria-label="שימוש בתמונה כרקע">
                 <PhotoThumb id={id} className="h-11 w-11 object-cover" />
               </button>
             ))}
@@ -150,6 +189,7 @@ export default function ShareStudio({ data, photoIds, fileBase }: { data: CardDa
             </label>
           </div>
         </fieldset>
+        )}
         <div className="flex flex-wrap gap-2.5">
           <button className="btn btn-primary" onClick={download} disabled={busy || !preview}>
             הורדת PNG

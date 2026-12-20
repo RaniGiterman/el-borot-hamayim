@@ -46,6 +46,11 @@
       "wikipedia": [
         "he:שביל ישראל",
         "en:Israel National Trail"
+      ],
+      "marking": [
+        "white",
+        "blue",
+        "orange"
       ]
     },
     {
@@ -155,6 +160,11 @@
       "wikipedia": [
         "he:שביל הגולן",
         "en:Golan Trail"
+      ],
+      "marking": [
+        "white",
+        "blue",
+        "green"
       ]
     },
     {
@@ -202,6 +212,11 @@
       "wikipedia": [
         "he:שביל ים אל ים",
         "en:Sea to sea trail"
+      ],
+      "marking": [
+        "white",
+        "purple",
+        "white"
       ]
     },
     {
@@ -243,6 +258,11 @@
       "wikipedia": [
         "he:שביל סובב כנרת",
         "he:כנרת"
+      ],
+      "marking": [
+        "white",
+        "purple",
+        "white"
       ]
     },
     {
@@ -278,6 +298,11 @@
       "wikipedia": [
         "he:שביל ירושלים",
         "en:Jerusalem Trail"
+      ],
+      "marking": [
+        "blue",
+        "gold",
+        "blue"
       ]
     },
     {
@@ -333,7 +358,8 @@
       "en:Jesus Trail"
     ],
     "6148296": [
-      "he:מכתש רמון"
+      "he:מכתש רמון",
+      "en:Makhtesh Ramon"
     ],
     "10816954": [
       "he:שביל הסנהדרין"

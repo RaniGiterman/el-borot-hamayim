@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import { PageHeader, ProgressBar, TrailMap } from "@/components/bits";
+import { ACH_TONE } from "@/components/AchievementToast";
 import { Backpack, LogoMark } from "@/components/brand";
 import { computeAchievements } from "@/lib/achievements";
 import { REGION_LABEL, useProgress, useTrailData } from "@/lib/data";
@@ -92,13 +93,14 @@ export default function ProfilePage() {
 
   const doneTrails = useMemo(() => trails.filter((t) => t.segments.some((s) => p.completedSegments.has(s.id))), [trails, p]);
   const earned = achievements.filter((a) => a.earned).length;
+  const catalogPct = trails.length ? ((p.completedTrails.length / trails.length) * 100).toFixed(p.completedTrails.length && p.completedTrails.length / trails.length < 0.1 ? 1 : 0) : "0";
 
   return (
     <div className="max-w-5xl mx-auto lg:px-8 pb-20">
       <PageHeader title="הדרכון שלי" />
 
       {/* Passport header */}
-      <section className="mx-4 lg:mx-0 rounded-[30px] text-paper px-6 py-7 sm:px-9 sm:py-9 relative overflow-hidden shadow-[0_18px_40px_rgba(52,69,76,.28)]" style={{ background: "radial-gradient(140% 120% at 100% 0%, #4a626b 0%, #34454C 45%, #263439 100%)" }}>
+      <section className="mx-4 lg:mx-0 rounded-[30px] text-paper px-6 py-7 sm:px-9 sm:py-9 relative overflow-hidden shadow-[0_18px_40px_rgba(52,69,76,.28)]" style={{ background: "radial-gradient(140% 120% at 100% 0%, #3a565c 0%, #293E43 45%, #1f3034 100%)" }}>
         <div className="absolute -left-10 -top-10 opacity-[0.12]">
           <LogoMark size={260} />
         </div>
@@ -109,11 +111,25 @@ export default function ProfilePage() {
             <div className="num text-[3.4rem] leading-none">{p.totalPoints.toLocaleString("he-IL")}</div>
           </div>
         </div>
-        <dl className="relative mt-8 grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-6">
-          <PStat label="ק״מ בטיולים" value={formatKm(totals.km)} />
-          <PStat label="שעות בשטח" value={(totals.min / 60).toFixed(totals.min >= 600 ? 0 : 1)} />
+        <div className="relative mt-6">
+          <div className="flex items-baseline justify-between text-[13px] font-bold text-ivory/85">
+            <span>מהמסלולים באפליקציה</span>
+            <span>
+              <span className="num">{p.completedTrails.length.toLocaleString("he-IL")}</span> מתוך <span className="num">{trails.length.toLocaleString("he-IL")}</span> ·{" "}
+              <span className="num signed">{catalogPct}%</span>
+            </span>
+          </div>
+          <div className="mt-2 h-2 rounded-full bg-white/15 overflow-hidden">
+            <div className="h-full rounded-full bg-spring" style={{ width: `${Math.max(p.completedTrails.length ? 1.5 : 0, (p.completedTrails.length / Math.max(1, trails.length)) * 100)}%` }} />
+          </div>
+        </div>
+        <dl className="relative mt-7 grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-6">
+          <PStat label="ק״מ ייחודיים במפה" value={formatKm(p.completedKm)} />
+          <PStat label="ק״מ בכל הטיולים" value={formatKm(totals.km)} />
+          <PStat label="שעות בשטח" value={totals.min ? (totals.min / 60).toFixed(totals.min >= 600 ? 0 : 1) : "—"} />
+          <PStat label="מסלולים שהושלמו" value={String(p.completedTrails.length)} />
           <PStat label="מקטעים שהושלמו" value={String(p.completedSegments.size)} />
-          <PStat label="שבילים שהושלמו" value={String(p.completedTrails.length)} />
+          <PStat label="טיולים ביומן" value={String(activities.length)} />
         </dl>
       </section>
 
@@ -129,7 +145,7 @@ export default function ProfilePage() {
           {achievements.map((a) => (
             <li key={a.id} className="text-center">
               <div className={`mx-auto grid place-items-center h-24 w-24 rounded-full ${a.earned ? "bg-ivory/60" : "bg-sand"}`}>
-                <Backpack size={52} muted={!a.earned} title={a.title} />
+                <Backpack size={52} muted={!a.earned} tone={ACH_TONE[a.id] ?? "red"} title={a.title} />
               </div>
               <div className={`mt-3 font-display text-[1.02rem] leading-tight ${a.earned ? "text-slate" : "text-faint"}`}>{a.title}</div>
               <div className="mt-1 text-xs text-mute leading-snug">{a.earned ? (a.date ? `הושג ב-${heDate(a.date)}` : "הושג") : a.description}</div>
@@ -151,7 +167,7 @@ export default function ProfilePage() {
             <TrailMap className="absolute inset-0" trails={doneTrails} completed={p.completedSegments} onlyCompleted showControls={false} />
           ) : (
             <div className="absolute inset-0 grid place-items-center text-center p-8 text-mute">
-              מקטעים שתשלימו יצטיירו כאן בירוק זית.
+              מסלולים שתסמנו יופיעו כאן.
               <Link href="/" className="link mt-2 block">
                 למפה
               </Link>
@@ -170,7 +186,7 @@ export default function ProfilePage() {
                 <li key={t.id}>
                   <Link href={`/trails/${t.id}`} className="block group">
                     <div className="flex items-baseline justify-between gap-3">
-                      <span className="font-display text-lg text-slate group-hover:text-sienna-ink">{t.nameHe}</span>
+                      <span className="font-display text-lg text-slate group-hover:text-red-ink">{t.nameHe}</span>
                       <span className="text-sm text-mute">
                         {b.total > 1 ? (
                           <>
@@ -195,6 +211,7 @@ export default function ProfilePage() {
         </div>
         <div>
           <h2 className="text-2xl text-slate">לפי אזור</h2>
+          <p className="mt-1 text-[13px] text-mute">מקטעים שהושלמו מתוך כל המקטעים באזור</p>
           <ul className="mt-4 grid gap-4">
             {byRegion.map(([r, v]) => (
               <li key={r}>

@@ -18,7 +18,7 @@ function RouteSvg({ r }: { r: [number, number][][] }) {
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="קו המסלול">
       {r.map((l, i) => (
-        <polyline key={i} fill="none" stroke="#BB7125" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" points={l.map(([x, y]) => `${ox + (x * k - minX) * s},${oy + (maxY - y) * s}`).join(" ")} />
+        <polyline key={i} fill="none" stroke="#DA525D" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" points={l.map(([x, y]) => `${ox + (x * k - minX) * s},${oy + (maxY - y) * s}`).join(" ")} />
       ))}
     </svg>
   );

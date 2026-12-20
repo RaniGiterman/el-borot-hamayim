@@ -29,6 +29,8 @@ export interface Segment {
   lines: Line[];
   bbox: BBox | null;
   geometrySource: "osm-relation" | "osm-child-relation" | "demo" | null;
+  /** "estimate" when the length is a share of the trail total, not measured or published. */
+  kmQuality?: "official" | "geometry" | "estimate";
 }
 
 export interface Official {
@@ -70,25 +72,58 @@ export interface Trail {
   photo?: Photo | null;
   /** Line geometry is fetched on demand. */
   lazy?: boolean;
-  /** Trail marking colour from OSM (red, blue, green, black…). */
+  /** Trail marking colour from OSM (red, blue, green, black…). Legacy. */
   colour?: string | null;
+  /** Parsed trail blaze: stripe colours + Hebrew label. */
+  marking?: Marking | null;
+  /** More than a day's walk. */
+  multiDay?: boolean;
+  /** Alternative names (search). */
+  alt?: string[];
+  /** Cumulative elevation gain estimate (SRTM), metres. */
+  gainEstimate?: number | null;
+  /** How `start` was chosen: mapped access point, linear start, or just a point on a loop. */
+  startKind?: "access" | "start" | "onroute" | null;
+  /** Light outline for thumbnails and low-zoom display. */
+  shape?: Line[] | null;
+  /** Ids of duplicate records merged into this one. */
+  aliases?: string[];
+}
+
+export interface Marking {
+  s: string[];
+  he: string;
 }
 
 export interface Photo {
   url: string;
+  small?: string;
   credit: string;
+  ratio?: number;
 }
 
 /** Compact record for a marked local route; its line is fetched on demand. */
 export interface LocalRoute {
   id: number;
   n: string;
-  en: string | null;
   c: [number, number];
   km: number | null;
-  col: string | null;
   rt: 0 | 1;
-  img: string | null;
+  /** v2 fields (build-time processed) */
+  alt?: string[];
+  sk?: "access" | "start" | "onroute";
+  gaps?: number;
+  mk?: Marking | null;
+  photo?: Photo | null;
+  shape?: Line[];
+  bbox?: BBox;
+  gain?: number | null;
+  reg?: Region;
+  dup?: number[];
+  /** v1 legacy fields */
+  en?: string | null;
+  col?: string | null;
+  img?: string | null;
 }
 
 export interface IngestReport {
@@ -109,6 +144,7 @@ export interface IngestReport {
 
 export interface TrailData {
   demo: boolean;
+  version?: string;
   report: IngestReport;
   trails: Trail[];
   local?: LocalRoute[];

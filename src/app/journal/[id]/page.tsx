@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import ActivityForm from "@/components/ActivityForm";
 import { EmptyState, Stat, TrailMap } from "@/components/bits";
 import { Backpack } from "@/components/brand";
@@ -26,7 +26,11 @@ function ActivityView() {
   const progress = useProgress(trails, activities);
   const index = useMemo(() => buildIndex(trails), [trails]);
   const a = activities.find((x) => x.id === id);
-  const [mode, setMode] = useState<"view" | "edit">("view");
+  const [mode, setMode] = useState<"view" | "edit">(() => (sp.get("details") === "1" ? "edit" : "view"));
+  const wantsShare = sp.get("share") === "1";
+  useEffect(() => {
+    if (wantsShare && a) document.getElementById("share")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [wantsShare, a]);
   const [confirmDel, setConfirmDel] = useState(false);
   const isNew = sp.get("new") === "1";
 
@@ -64,8 +68,10 @@ function ActivityView() {
       points: points || null,
       route: trackLL ? [trackLL] : segLines,
       routeIsTrack: !!trackLL,
+      totalPoints: progress.totalPoints,
+      trailsDone: progress.completedTrails.length,
     };
-  }, [a, segs, distance, elev, points, trackLL, segLines]);
+  }, [a, segs, distance, elev, points, trackLL, segLines, progress.totalPoints, progress.completedTrails.length]);
 
   if (!a)
     return (
@@ -144,7 +150,7 @@ function ActivityView() {
                       {trail.nameHe}
                       {trail.segments.length > 1 && <span className="text-mute"> · {seg.n}. {seg.nameHe}</span>}
                     </Link>
-                    <span className="shrink-0 text-sm text-mute">{t ? <span className="num text-olive-ink">+{t.points}</span> : "חזרה"}</span>
+                    <span className="shrink-0 text-sm text-mute">{t ? <span className="num signed text-olive-ink">+{t.points}</span> : "חזרה"}</span>
                   </li>
                 );
               })}
@@ -180,9 +186,9 @@ function ActivityView() {
       )}
 
       {card && (segs.length > 0 || trackLL) && (
-        <section className="mt-12 px-5 lg:px-0">
+        <section id="share" className="mt-12 px-5 lg:px-0 scroll-mt-6">
           <h2 className="text-2xl text-slate mb-5">כרטיס שיתוף</h2>
-          <ShareStudio data={card} photoIds={a.photoIds} fileBase={`el-borot-hamayim-${a.date}`} />
+          <ShareStudio data={card} photoIds={a.photoIds} trailPhoto={segs.find((x) => x.trail.photo)?.trail.photo ?? null} fileBase={`el-borot-hamayim-${a.date}`} />
         </section>
       )}
 

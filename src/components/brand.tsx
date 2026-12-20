@@ -11,11 +11,11 @@ export function LogoMark({ size = 40, animated = false, className = "" }: { size
       : undefined;
   return (
     <svg viewBox="0 0 64 64" width={size} height={size} className={className} aria-hidden="true">
-      <circle cx="32" cy="32" r="31" fill="#34454C" />
-      <path d="M32 6.5c13.6 0 25 10.9 25 25.3 0 14.2-11 25.7-25 25.7S7 46.3 7 32.1C7 17.7 18.4 6.5 32 6.5Z" fill="none" stroke="#EBD3A2" strokeOpacity=".35" strokeWidth="1.3" style={draw(0.1)} />
-      <path d="M32.6 13c10.5.3 18.4 8.6 18.2 19.1-.2 10.4-8.6 18.7-19 18.5-10.2-.2-17.9-8.9-17.6-19.1.3-10.3 8.2-18.8 18.4-18.5Z" fill="none" stroke="#EBD3A2" strokeOpacity=".55" strokeWidth="1.3" style={draw(0.25)} />
-      <path d="M31.6 19.6c7.2-.3 12.9 5.3 12.8 12.6 0 7-5.6 12.3-12.6 12.2-6.9-.1-12.2-5.7-12-12.5.2-6.6 5.3-12 11.8-12.3Z" fill="none" stroke="#EBD3A2" strokeOpacity=".8" strokeWidth="1.3" style={draw(0.4)} />
-      <ellipse cx="32" cy="32.2" rx="6.2" ry="5.8" fill="#EBD3A2" />
+      <circle cx="32" cy="32" r="31" fill="#293E43" />
+      <path d="M32 6.5c13.6 0 25 10.9 25 25.3 0 14.2-11 25.7-25 25.7S7 46.3 7 32.1C7 17.7 18.4 6.5 32 6.5Z" fill="none" stroke="#DBC39D" strokeOpacity=".35" strokeWidth="1.3" style={draw(0.1)} />
+      <path d="M32.6 13c10.5.3 18.4 8.6 18.2 19.1-.2 10.4-8.6 18.7-19 18.5-10.2-.2-17.9-8.9-17.6-19.1.3-10.3 8.2-18.8 18.4-18.5Z" fill="none" stroke="#DBC39D" strokeOpacity=".55" strokeWidth="1.3" style={draw(0.25)} />
+      <path d="M31.6 19.6c7.2-.3 12.9 5.3 12.8 12.6 0 7-5.6 12.3-12.6 12.2-6.9-.1-12.2-5.7-12-12.5.2-6.6 5.3-12 11.8-12.3Z" fill="none" stroke="#DBC39D" strokeOpacity=".8" strokeWidth="1.3" style={draw(0.4)} />
+      <ellipse cx="32" cy="32.2" rx="6.2" ry="5.8" fill="#DBC39D" />
       <path d="M14 58c4-6 4.5-10.5 9.5-13.5 4.5-2.7 6.8-6.2 8.5-12.3" fill="none" stroke="#DA525D" strokeWidth="3.2" strokeLinecap="round" style={draw(0.7, 60)} />
     </svg>
   );
@@ -33,20 +33,32 @@ export function Wordmark({ className = "", size = "text-xl" }: { className?: str
 }
 
 /** The מוצ׳ילה — a premium technical hiking pack, drawn three-quarter front. */
+export type BackpackTone = "red" | "green" | "water" | "sand" | "deep";
+
+const PACK: Record<BackpackTone, { body: string; lid: string; pocket: string; strap: string; mat: string; band: string; side: string; hi: string }> = {
+  red: { body: "#DA525D", lid: "#B43A46", pocket: "#293E43", strap: "#1D2D31", mat: "#DBC39D", band: "#788D65", side: "#788D65", hi: "#EE8E96" },
+  green: { body: "#788D65", lid: "#5E7150", pocket: "#293E43", strap: "#1D2D31", mat: "#DBC39D", band: "#DA525D", side: "#DA525D", hi: "#A6B794" },
+  water: { body: "#5FB3B1", lid: "#3F8F8D", pocket: "#293E43", strap: "#1D2D31", mat: "#FAF8F4", band: "#DA525D", side: "#DBC39D", hi: "#9BD5D4" },
+  sand: { body: "#C9A672", lid: "#A9884F", pocket: "#293E43", strap: "#1D2D31", mat: "#FAF8F4", band: "#788D65", side: "#788D65", hi: "#E6D3B0" },
+  deep: { body: "#293E43", lid: "#1D2D31", pocket: "#DA525D", strap: "#152225", mat: "#DBC39D", band: "#9BD5D4", side: "#788D65", hi: "#4D6970" },
+};
+
 export function Backpack({
   size = 64,
   muted = false,
+  tone = "red",
   className = "",
   title,
 }: {
   size?: number;
   muted?: boolean;
+  tone?: BackpackTone;
   className?: string;
   title?: string;
 }) {
   const c = muted
-    ? { body: "#D9CDB6", lid: "#CBBFA6", pocket: "#C4BBAA", strap: "#B3AA98", mat: "#E9E1D1", band: "#C9C0AE", side: "#D2C8B4", hi: "#EFE8DA" }
-    : { body: "#BB7125", lid: "#9A5A1B", pocket: "#34454C", strap: "#26343A", mat: "#EBD3A2", band: "#6B7140", side: "#6B7140", hi: "#D79A55" };
+    ? { body: "#DDD6CA", lid: "#CFC7B9", pocket: "#C7C0B4", strap: "#B6AEA1", mat: "#EDE8DF", band: "#CBC3B5", side: "#D5CEC1", hi: "#EFEAE2" }
+    : PACK[tone];
   return (
     <svg viewBox="0 0 120 140" width={size} height={(size * 140) / 120} className={className} role={title ? "img" : undefined} aria-hidden={title ? undefined : true}>
       {title && <title>{title}</title>}
@@ -89,10 +101,10 @@ function rng(seed: number) {
 }
 
 const PALETTES: Record<string, { sky: string; sun: string; layers: string[] }> = {
-  north: { sky: "#F2EADB", sun: "#EBD3A2", layers: ["#C9C6A6", "#A3A57A", "#6B7140", "#4A5030"] },
-  center: { sky: "#F4ECDD", sun: "#E7C28A", layers: ["#D8CBB0", "#B9A684", "#8C8A63", "#34454C"] },
-  desert: { sky: "#F6EBD6", sun: "#BB7125", layers: ["#EBD3A2", "#DDB37A", "#C68A47", "#8A4F15"] },
-  dusk: { sky: "#E9E2D3", sun: "#BB7125", layers: ["#B8BDB5", "#7D8C8E", "#4F6268", "#34454C"] },
+  north: { sky: "#F2EADB", sun: "#DBC39D", layers: ["#C9C6A6", "#A3A57A", "#788D65", "#4A5030"] },
+  center: { sky: "#F4ECDD", sun: "#E7C28A", layers: ["#D8CBB0", "#B9A684", "#8C8A63", "#293E43"] },
+  desert: { sky: "#F6EBD6", sun: "#BB7125", layers: ["#DBC39D", "#DDB37A", "#C68A47", "#8A4F15"] },
+  dusk: { sky: "#E9E2D3", sun: "#BB7125", layers: ["#B8BDB5", "#7D8C8E", "#4F6268", "#293E43"] },
 };
 
 export function paletteForRegion(region: string | null | undefined): keyof typeof PALETTES {

@@ -2,6 +2,7 @@
 import { trimEnds } from "./geo";
 
 export type CardFormat = "story" | "square";
+export type CardTemplate = "landscape" | "route" | "passport";
 
 export interface CardData {
   trailName: string;
@@ -14,10 +15,16 @@ export interface CardData {
   route: [number, number][][];
   /** True when the route is the user's own GPS track (start/end can reveal home). */
   routeIsTrack: boolean;
+  /** Passport template: running totals (optional). */
+  totalPoints?: number | null;
+  trailsDone?: number | null;
 }
 
 export interface CardOptions {
   format: CardFormat;
+  template?: CardTemplate;
+  /** Required credit line when the background is a licensed photo. */
+  photoCredit?: string | null;
   showDistance: boolean;
   showDuration: boolean;
   showElevation: boolean;
@@ -27,7 +34,7 @@ export interface CardOptions {
   photo: Blob | null;
 }
 
-const P = { paper: "#FAF6EE", ivory: "#EBD3A2", sienna: "#BB7125", olive: "#6B7140", slate: "#34454C", ink: "#1F2A2E", mute: "#5B676B" };
+const P = { paper: "#FAF8F4", ivory: "#DBC39D", sienna: "#DA525D", olive: "#788D65", slate: "#293E43", ink: "#1E2C30", mute: "#5A686C", spring: "#9BD5D4" };
 
 export function heDate(d: string) {
   const [y, m, day] = d.split("-");
@@ -141,6 +148,9 @@ export async function renderCard(data: CardData, o: CardOptions, backpackSvg: st
   ctx.textBaseline = "alphabetic";
 
   const M = 84;
+  const template = o.template ?? (o.photo ? "landscape" : "route");
+  if (template === "passport") return drawPassport(c, ctx, data, o, backpackSvg);
+  if (template === "route") o = { ...o, photo: null };
   const dark = !!o.photo;
 
   // Background
@@ -243,8 +253,94 @@ export async function renderCard(data: CardData, o: CardOptions, backpackSvg: st
       if (s.pack && pack) ctx.drawImage(pack, xr - vw - 64, statsY - 46, 50, 58);
     });
   }
+  if (o.photo && o.photoCredit) drawCredit(ctx, o.photoCredit, W, H);
 
   return c;
+}
+
+function drawCredit(ctx: CanvasRenderingContext2D, credit: string, W: number, H: number) {
+  ctx.save();
+  ctx.textAlign = "left";
+  ctx.direction = "ltr";
+  ctx.font = '400 20px "Assistant"';
+  ctx.fillStyle = "rgba(250,248,244,0.7)";
+  ctx.fillText(`Photo: ${credit}`.slice(0, 90), 40, H - 30);
+  ctx.restore();
+  void W;
+}
+
+/** Achievement card: deep-water background, a big backpack, the gain and the date. */
+async function drawPassport(c: HTMLCanvasElement, ctx: CanvasRenderingContext2D, data: CardData, o: CardOptions, backpackSvg: string) {
+  const W = c.width,
+    H = c.height,
+    M = 84,
+    story = o.format === "story";
+  ctx.fillStyle = P.slate;
+  ctx.fillRect(0, 0, W, H);
+  ctx.save();
+  ctx.strokeStyle = "rgba(155,213,212,0.16)";
+  ctx.lineWidth = 3;
+  for (let i = 1; i < 12; i++) {
+    ctx.beginPath();
+    ctx.arc(W / 2, story ? 640 : 380, i * 62, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+  drawMark(ctx, W - M - 30, M + 30, 30, true);
+  ctx.fillStyle = P.paper;
+  ctx.font = '400 38px "Secular One"';
+  ctx.fillText("אל בורות המים", W - M - 78, M + 44);
+  ctx.textAlign = "left";
+  ctx.font = '700 30px "Assistant"';
+  ctx.fillStyle = "rgba(250,248,244,0.75)";
+  ctx.fillText(heDate(data.date), M, M + 42);
+
+  const pack = await loadImage("data:image/svg+xml;charset=utf-8," + encodeURIComponent(backpackSvg)).catch(() => null);
+  const ps = story ? 440 : 300;
+  if (pack) ctx.drawImage(pack, (W - ps) / 2, (story ? 640 : 380) - ps * 0.58, ps, ps * 1.16);
+
+  ctx.textAlign = "center";
+  ctx.direction = "rtl";
+  const gainY = story ? 1120 : 720;
+  if (o.showPoints && data.points) {
+    ctx.fillStyle = P.paper;
+    ctx.font = `400 ${story ? 150 : 110}px "Secular One"`;
+    ctx.fillText(`+${data.points.toLocaleString("he-IL")}`, W / 2, gainY);
+    ctx.font = `700 ${story ? 44 : 36}px "Assistant"`;
+    ctx.fillStyle = P.spring;
+    ctx.fillText("מוצ׳ילות", W / 2, gainY + (story ? 70 : 54));
+  }
+  ctx.fillStyle = P.paper;
+  fitText(ctx, data.trailName, (px) => `400 ${px}px "Secular One"`, W - 2 * M, story ? 84 : 64, 44);
+  ctx.fillText(data.trailName, W / 2, story ? 1380 : 900);
+  if (data.segmentsLine) {
+    ctx.fillStyle = "rgba(250,248,244,0.75)";
+    fitText(ctx, data.segmentsLine, (px) => `700 ${px}px "Assistant"`, W - 2 * M, 38, 24);
+    ctx.fillText(data.segmentsLine, W / 2, story ? 1446 : 958);
+  }
+  if (story && data.totalPoints != null) {
+    ctx.fillStyle = "rgba(155,213,212,0.18)";
+    roundRect(ctx, M, 1600, W - 2 * M, 170, 40);
+    ctx.fill();
+    ctx.fillStyle = P.paper;
+    ctx.font = '400 64px "Secular One"';
+    const parts = [`${data.totalPoints.toLocaleString("he-IL")} מוצ׳ילות בדרכון`];
+    if (data.trailsDone) parts.push(`${data.trailsDone} מסלולים`);
+    fitText(ctx, parts.join(" · "), (px) => `400 ${px}px "Secular One"`, W - 2 * M - 60, 56, 34);
+    ctx.fillText(parts.join(" · "), W / 2, 1705);
+  }
+  ctx.textAlign = "right";
+  return c;
+}
+
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
 }
 
 export function canvasToBlob(c: HTMLCanvasElement): Promise<Blob> {

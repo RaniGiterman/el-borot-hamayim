@@ -1,0 +1,90 @@
+// Photo-quality gate: licence, type, resolution and relevance — Wikimedia Commons only.
+const REJECT =
+  /(sign|signpost|שלט|map|מפה|memorial|אנדרטה|monument|plaque|לוח|board|panel|poster|כרזה|logo|סמל|emblem|סימון|marking|blaze|diagram|locator|location|chart|screenshot|stamp|בול|coat[_ ]of[_ ]arms|flag|דגל|building|city[_ ]?hall|עירייה|portrait)/i;
+const LICENCE_OK = /^(cc[ -]?by(-sa)?|cc0|public domain|pd)/i;
+const strip = (h) => String(h || "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+
+export function filePath(file, width) {
+  return `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(file.replace(/ /g, "_"))}?width=${width}`;
+}
+
+/**
+ * Checks a Commons file. Returns a photo record, or null when it fails any gate.
+ * minWidth guards against tiny images being stretched into a hero.
+ */
+export async function vetCommonsFile(getJson, file, { minWidth = 900 } = {}) {
+  const name = file.replace(/^(File|קובץ|Image):/i, "").replace(/ /g, "_");
+  if (!/\.(jpe?g|webp)$/i.test(name) || REJECT.test(name)) return null;
+  let page;
+  try {
+    const meta = await getJson(
+      `https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=size|mime|extmetadata&titles=${encodeURIComponent("File:" + name)}`,
+    );
+    page = Object.values(meta.query?.pages ?? {})[0];
+  } catch {
+    return null;
+  }
+  const info = page?.imageinfo?.[0];
+  if (!info || page.missing !== undefined) return null;
+  const md = info.extmetadata || {};
+  const licence = strip(md.LicenseShortName?.value);
+  const desc = `${strip(md.ImageDescription?.value)} ${strip(md.ObjectName?.value)} ${strip(md.Categories?.value)}`;
+  if (!LICENCE_OK.test(licence)) return null;
+  if (!/image\/(jpeg|webp)/.test(info.mime || "")) return null;
+  if ((info.width || 0) < minWidth || (info.height || 0) < minWidth * 0.5) return null;
+  if (REJECT.test(desc.slice(0, 600))) return null;
+  const artist = strip(md.Artist?.value).replace(/^Own work\s*/i, "").slice(0, 60);
+  return {
+    url: filePath(name, 1280),
+    small: filePath(name, 480),
+    credit: [artist || "Wikimedia Commons", licence].filter(Boolean).join(" · "),
+    ratio: +(info.width / info.height).toFixed(3),
+  };
+}
+
+/** Lead image of a Wikipedia article, else the first vetted photo inside it. */
+export async function photoFromWikipedia(getJson, titles) {
+  for (const raw of titles) {
+    const [lang, ...rest] = raw.includes(":") ? raw.split(":") : ["he", raw];
+    const title = encodeURIComponent(rest.join(":").replace(/ /g, "_"));
+    const candidates = [];
+    try {
+      const sum = await getJson(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${title}`);
+      const f = fileFromUrl(sum.originalimage?.source);
+      if (f) candidates.push(f);
+    } catch {
+      /* article missing */
+    }
+    try {
+      const media = await getJson(`https://${lang}.wikipedia.org/api/rest_v1/page/media-list/${title}`);
+      for (const it of media.items || []) if (it.type === "image" && it.title) candidates.push(it.title.replace(/^(File|קובץ):/i, ""));
+    } catch {
+      /* ignore */
+    }
+    for (const f of [...new Set(candidates)].slice(0, 8)) {
+      const p = await vetCommonsFile(getJson, f);
+      if (p) return p;
+    }
+  }
+  return null;
+}
+
+export function fileFromUrl(u) {
+  if (!u) return null;
+  try {
+    const parts = new URL(u).pathname.split("/").filter(Boolean);
+    if (!parts.includes("commons")) return null; // local uploads: licence can't be verified here
+    const i = parts.indexOf("thumb");
+    const raw = i >= 0 ? parts[i + 3] : parts[parts.length - 1];
+    return raw ? decodeURIComponent(raw).replace(/^\d+px-/, "") : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Candidate Commons file from OSM tags (image / wikimedia_commons). */
+export function fileFromTags(t = {}) {
+  if (t.wikimedia_commons && /^File:/i.test(t.wikimedia_commons)) return t.wikimedia_commons.slice(5);
+  if (t.image && /upload\.wikimedia\.org\/wikipedia\/commons\//.test(t.image)) return fileFromUrl(t.image);
+  return null;
+}

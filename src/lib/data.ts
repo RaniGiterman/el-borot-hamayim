@@ -32,22 +32,27 @@ export function regionOfPoint([lon, lat]: [number, number]): Region {
   return "arava";
 }
 
+const LEGACY_COL: Record<string, string> = { red: "#DA525D", blue: "#3E7CB1", green: "#4E8A3E", black: "#2A2F31", orange: "#E08A2B", purple: "#8B5CB8", yellow: "#E6B422" };
+const LEGACY_HE: Record<string, string> = { red: "אדום", blue: "כחול", green: "ירוק", black: "שחור", orange: "כתום", purple: "סגול", yellow: "צהוב" };
+
 export function localToTrail(l: LocalRoute): Trail {
   const g = getGeo(l.id);
-  const km = g?.km ?? getKnownKm(l.id) ?? l.km;
+  const km = g?.km ?? l.km ?? getKnownKm(l.id) ?? null;
+  const marking = l.mk ?? (l.col && LEGACY_COL[l.col] ? { s: ["#FFFFFF", LEGACY_COL[l.col], "#FFFFFF"], he: `לבן-${LEGACY_HE[l.col]}-לבן` } : null);
+  const multiDay = (km ?? 0) > 30;
   return {
     id: `osm-${l.id}`,
     nameHe: l.n,
-    nameEn: l.en,
-    kind: "local",
+    nameEn: l.en ?? null,
+    kind: multiDay ? "regional" : "local",
     curated: false,
-    region: regionOfPoint(l.c),
+    region: l.reg ?? regionOfPoint(l.c),
     official: { distanceKm: null, circular: l.rt ? true : null },
     sources: [],
     safety: null,
     osm: { id: l.id, name: l.n, network: "lwn" },
     computedKm: km,
-    bbox: g?.bbox ?? null,
+    bbox: g?.bbox ?? l.bbox ?? null,
     lines: g?.lines ?? [],
     segmentsNote: null,
     segments: [
@@ -60,18 +65,29 @@ export function localToTrail(l: LocalRoute): Trail {
         officialKm: null,
         computedKm: km,
         lines: g?.lines ?? [],
-        bbox: g?.bbox ?? null,
+        bbox: g?.bbox ?? l.bbox ?? null,
         geometrySource: g ? "osm-relation" : null,
+        kmQuality: km != null ? "geometry" : undefined,
       },
     ],
     verifiedAt: "",
-    start: g?.lines[0]?.[0] ?? null,
+    start: l.sk ? l.c : null,
+    startKind: l.sk ?? null,
     center: l.c,
-    photo: l.img ? { url: l.img, credit: "Wikimedia Commons" } : null,
+    // Legacy (v1) images carried no licence or author and were not vetted — not shown.
+    photo: l.photo ?? null,
     lazy: true,
-    colour: l.col,
+    marking,
+    multiDay,
+    alt: l.alt ?? [],
+    gainEstimate: l.gain ?? null,
+    shape: l.shape ?? null,
+    aliases: (l.dup ?? []).map((d) => `osm-${d}-1`),
   };
 }
+
+/** Same rule as the build pipeline: vehicle, jeep and bike routes are not walking routes. */
+export const NOT_WALKING = /(רכב|ג['׳]?יפ|4x4|אופני|רכיבה|סינגל|טרקטורון|atv|mtb|bike|cycl)/i;
 
 /** All trails: long-distance/regional with full geometry, plus every marked local route. */
 export function useTrailData() {
@@ -91,7 +107,7 @@ export function useTrailData() {
   const merged = useMemo<TrailData | null>(() => {
     if (!data) return null;
     const main = data.trails.map((t) => ({ ...t, start: t.start ?? t.lines[0]?.[0] ?? null }));
-    return { ...data, trails: [...main, ...(data.local ?? []).map(localToTrail)] };
+    return { ...data, trails: [...main, ...(data.local ?? []).filter((l) => !NOT_WALKING.test(l.n)).map(localToTrail)] };
     // geoVersion re-merges when a route's line finishes loading
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, geoVersion]);
@@ -100,7 +116,11 @@ export function useTrailData() {
 
 export function buildIndex(trails: Trail[]): Map<string, SegmentIndexEntry> {
   const m = new Map<string, SegmentIndexEntry>();
-  for (const t of trails) for (const s of t.segments) m.set(s.id, { seg: s, trail: t });
+  for (const t of trails) {
+    for (const s of t.segments) m.set(s.id, { seg: s, trail: t });
+    // merged duplicate records keep pointing at the surviving route
+    if (t.segments.length === 1) for (const a of t.aliases ?? []) if (!m.has(a)) m.set(a, { seg: t.segments[0], trail: t });
+  }
   return m;
 }
 

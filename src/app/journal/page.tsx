@@ -1,15 +1,15 @@
 "use client";
 import Link from "next/link";
 import { useMemo } from "react";
-import { EmptyState, PageHeader } from "@/components/bits";
+import { EmptyState, PageHeader, TrailArt } from "@/components/bits";
+import PhotoThumb from "@/components/PhotoThumb";
 import { Backpack } from "@/components/brand";
 import { buildIndex, useProgress, useTrailData } from "@/lib/data";
 import { formatDuration, formatKm } from "@/lib/geo";
-import { sortActivities } from "@/lib/rewards";
+import { segmentKm, sortActivities } from "@/lib/rewards";
 import { heDate } from "@/lib/shareCard";
 import { useAppState } from "@/lib/store";
 
-const SOURCE_LABEL = { manual: "טיול", quick: "סימון", gps: "טיול", gpx: "טיול" } as const;
 
 export default function JournalPage() {
   const { data } = useTrailData();
@@ -52,18 +52,27 @@ export default function JournalPage() {
             {items.map((a) => {
               const segs = a.segmentIds.map((id) => index.get(id)).filter(Boolean);
               const trailNames = [...new Set(segs.map((s) => s!.trail.nameHe))];
+              const km = a.distanceKm ?? (segs.reduce((x, s) => x + (segmentKm(s!.seg, s!.trail) ?? 0), 0) || null);
+              const thumbTrail = segs[0]?.trail;
               const pts = progress.ledger.filter((t) => t.activityId === a.id).reduce((x, t) => x + t.points, 0);
               return (
                 <li key={a.id}>
-                  <Link href={`/journal/${a.id}`} className="flex items-start justify-between gap-4 py-4 group">
-                    <div className="min-w-0">
-                      <div className="font-display text-[1.2rem] text-slate group-hover:text-sienna-ink transition-colors truncate">
+                  <Link href={`/journal/${a.id}`} className="flex items-center gap-3.5 py-3 min-h-[72px] group">
+                    {a.photoIds[0] ? (
+                      <PhotoThumb id={a.photoIds[0]} className="h-14 w-14 shrink-0 rounded-2xl object-cover" />
+                    ) : thumbTrail ? (
+                      <TrailArt t={thumbTrail} className="h-14 w-14 shrink-0" rounded="rounded-2xl" sizes="56px" />
+                    ) : (
+                      <span className="h-14 w-14 shrink-0 rounded-2xl bg-sand" />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="font-display text-[1.2rem] text-slate group-hover:text-red-ink transition-colors truncate">
                         {a.title || trailNames.join(" · ") || "טיול ללא מקטע"}
                       </div>
                       <div className="mt-0.5 text-[13px] text-mute">
-                        {heDate(a.date)} · {SOURCE_LABEL[a.source]}
-                        {segs.length > 0 && ` · ${segs.length} ${segs.length === 1 ? "מקטע" : "מקטעים"}`}
-                        {a.distanceKm != null && ` · ${formatKm(a.distanceKm)} ק״מ`}
+                        {heDate(a.date)}
+                        {segs.length > 1 && ` · ${segs.length} מקטעים`}
+                        {km != null && ` · ${formatKm(km)} ק״מ`}
                         {a.durationMin != null && ` · ${formatDuration(a.durationMin)}`}
                       </div>
                     </div>
@@ -73,7 +82,7 @@ export default function JournalPage() {
                         <span className="num">{pts}</span>
                       </span>
                     ) : (
-                      a.segmentIds.length > 0 && <span className="shrink-0 text-xs text-faint mt-1">חזרה על מקטע</span>
+                      a.segmentIds.length > 0 && <span className="shrink-0 text-xs text-faint">חזרה</span>
                     )}
                   </Link>
                 </li>
