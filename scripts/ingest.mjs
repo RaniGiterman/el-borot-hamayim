@@ -151,11 +151,46 @@ async function fetchRelationFull(id, out, depth = 0) {
   for (const m of rel.members) if (m.type === "relation") await fetchRelationFull(m.ref, out, depth + 1);
 }
 
+const isTrailRel = (t = {}) => /^(hiking|foot)$/.test(t.route || "") && /^(nwn|rwn|iwn)$/.test(t.network || "");
+
+/**
+ * Seeds from catalog relation ids, then discovers other national/regional trails by asking the
+ * OSM API which route relations share ways with already-imported trails (trails in Israel overlap a lot).
+ */
 async function osmApiFallback(catalog) {
   const out = new Map();
-  for (const c of catalog.trails) {
-    const ids = c.osmMatch.relationIds?.length ? c.osmMatch.relationIds : await findRelationIds(c.osmMatch.names.slice(0, 2));
-    for (const id of ids) {
+  const seeds = catalog.trails.flatMap((c) => c.osmMatch.relationIds || []);
+  for (const id of seeds) {
+    try {
+      await fetchRelationFull(id, out);
+    } catch (e) {
+      console.warn(`[ingest] osm api ${id}: ${e.message}`);
+    }
+  }
+  const askedWays = new Set();
+  let calls = 0;
+  const MAX_CALLS = 450;
+  for (let round = 0; round < 3 && calls < MAX_CALLS; round++) {
+    const found = new Set();
+    const rels = [...out.values()];
+    for (const r of rels) {
+      const ways = r.members.filter((m) => m.type === "way").map((m) => m.ref).filter((w) => !askedWays.has(w));
+      const step = Math.max(1, Math.floor(ways.length / 60));
+      for (let i = 0; i < ways.length && calls < MAX_CALLS; i += step) {
+        askedWays.add(ways[i]);
+        calls++;
+        try {
+          const res = await getJson(`https://api.openstreetmap.org/api/0.6/way/${ways[i]}/relations.json`);
+          for (const e of res.elements || []) if (e.type === "relation" && isTrailRel(e.tags) && !out.has(e.id)) found.add(e.id);
+        } catch (e) {
+          console.warn(`[ingest] way relations: ${e.message}`);
+        }
+        await sleep(150);
+      }
+    }
+    if (!found.size) break;
+    console.log(`[ingest] discovery round ${round + 1}: ${found.size} new trail relations`);
+    for (const id of found) {
       try {
         await fetchRelationFull(id, out);
       } catch (e) {
@@ -163,6 +198,7 @@ async function osmApiFallback(catalog) {
       }
     }
   }
+  console.log(`[ingest] fallback fetched ${out.size} relations with ${calls} discovery calls`);
   return [...out.values()];
 }
 
