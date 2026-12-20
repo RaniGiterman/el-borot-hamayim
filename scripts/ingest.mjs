@@ -111,21 +111,6 @@ async function getJson(url) {
   }
 }
 
-async function findRelationIds(names) {
-  const ids = new Set();
-  for (const name of names) {
-    try {
-      const q = new URLSearchParams({ q: name, countrycodes: "il", format: "jsonv2", limit: "10" });
-      const res = await getJson(`https://nominatim.openstreetmap.org/search?${q}`);
-      for (const r of res) if (r.osm_type === "relation" && r.category === "route" && /hiking|foot/.test(r.type)) ids.add(Number(r.osm_id));
-    } catch (e) {
-      console.warn(`[ingest] nominatim: ${e.message}`);
-    }
-    await sleep(1100); // Nominatim policy: max 1 request/second
-  }
-  return [...ids];
-}
-
 /** Fetch a relation (recursing into child relations) with way geometry, in the Overpass `out geom` shape. */
 async function fetchRelationFull(id, out, depth = 0) {
   if (out.has(id) || (depth > 3 && depth !== 99)) return;
@@ -354,6 +339,23 @@ async function main() {
     if (!report.ok) report.error = "structure fetched but no geometry could be downloaded";
   } catch (e) {
     report.error = String(e?.message || e);
+  }
+  if (!report.ok) {
+    console.warn("[ingest] Overpass unavailable — falling back to the OSM API (catalog seeds + discovery).");
+    try {
+      const rels = await osmApiFallback(CATALOG);
+      if (rels.length) {
+        elements = rels;
+        for (const r of rels) geomById.set(r.id, r);
+        report.ok = true;
+        report.endpoint = "https://api.openstreetmap.org (fallback)";
+        report.fallback = true;
+        report.overpassError = report.error;
+        report.error = null;
+      }
+    } catch (e) {
+      report.error = `${report.error}; fallback: ${e?.message || e}`;
+    }
   }
   report.osmRelations = elements.length;
   GEOM = geomById;
