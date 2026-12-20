@@ -22,13 +22,10 @@ export default function Onboarding() {
           <span className="text-ivory font-bold">אל בורות המים</span>
         </div>
         <h1 className="mt-4 text-[2.9rem] leading-[1.02] text-white rise" style={{ animationDelay: ".1s" }}>
-          ארץ שלמה
+          דרכון הטיולים
           <br />
-          מחכה לך.
+          של ישראל
         </h1>
-        <p className="mt-3 text-[1.1rem] text-white/85 rise" style={{ animationDelay: ".2s" }}>
-          כל שביל הוא סיפור. כל צעד הוא חלק מהדרך.
-        </p>
         <button className="btn btn-accent w-full mt-8 min-h-[54px] text-[1.05rem] rise" style={{ animationDelay: ".3s" }} onClick={() => actions.completeOnboarding()}>
           יוצאים לדרך
         </button>

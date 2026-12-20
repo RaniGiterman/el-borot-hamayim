@@ -21,7 +21,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { XMLParser } from "fast-xml-parser";
 import { fromNames, parseMarking } from "./lib/marking.mjs";
-import { fileFromTags, photoFromWikipedia, rejections as photoRejections, vetCommonsFile } from "./lib/photos.mjs";
+import { fileFromTags, photoFromWikipedia, rejections as photoRejections } from "./lib/photos.mjs";
 import { makeElevation } from "./lib/elevation.mjs";
 import { altNames, decodeFull, dedupe, NOT_WALKING, startPoint } from "./lib/local.mjs";
 
@@ -607,13 +607,15 @@ async function main() {
       quality.starts[g.sk]++;
       if (g.gain != null) quality.elevation++;
       await fs.writeFile(path.join(OUT_DIR, "geo", `${e.id}.json`), JSON.stringify({ lines: g.lines, km: g.km, bbox: g.bbox }));
-      const file = fileFromTags(t);
+      // Photos attached to route relations in OSM are very often signposts or trail
+      // markers, which a file-name check cannot tell apart from a landscape. Only the
+      // lead/media photos of the route's own Wikipedia article are used.
       let photo = null;
-      if (file) {
-        photo = await vetCommonsFile(getJson, file, { minWidth: 640 });
+      if (t.wikipedia) {
+        photo = await photoFromWikipedia(getJson, [t.wikipedia]);
         if (photo) quality.photos++;
         else quality.photosRejected++;
-      }
+      } else if (fileFromTags(t)) quality.photosSkippedOsmTag = (quality.photosSkippedOsmTag || 0) + 1;
       out.push({
         id: e.id,
         n: name.slice(0, 80),
@@ -652,8 +654,6 @@ async function main() {
     const titles = [...(t.wikipedia ?? []), ...(CATALOG.extraPhotos?.[String(t.osm?.id)] ?? [])];
     if (t.osm?.tags?.wikipedia) titles.unshift(t.osm.tags.wikipedia);
     let photo = await photoFromWikipedia(getJson, titles);
-    const f = !photo ? fileFromTags(t.osm?.tags) : null;
-    if (f) photo = await vetCommonsFile(getJson, f, { minWidth: 900 });
     t.photo = photo;
     const cat = CATALOG.trails.find((c) => c.id === t.id);
     t.marking = cat?.marking ? fromNames(cat.marking) : parseMarking(t.osm?.tags ?? (t.osmSymbol ? { "osmc:symbol": t.osmSymbol } : {}));
