@@ -21,7 +21,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { XMLParser } from "fast-xml-parser";
 import { fromNames, parseMarking } from "./lib/marking.mjs";
-import { fileFromTags, photoFromWikipedia, vetCommonsFile } from "./lib/photos.mjs";
+import { fileFromTags, photoFromWikipedia, rejections as photoRejections, vetCommonsFile } from "./lib/photos.mjs";
 import { makeElevation } from "./lib/elevation.mjs";
 import { altNames, decodeFull, dedupe, NOT_WALKING, startPoint } from "./lib/local.mjs";
 
@@ -668,6 +668,7 @@ async function main() {
     for (const s of t.segments) if (s.officialKm == null && s.computedKm == null) s.kmQuality = "estimate";
   }
   finalReport.photos = finalTrails.filter((t) => t.photo).length;
+  finalReport.photoRejections = photoRejections;
   await fs.writeFile(path.join(OUT_DIR, "elevation-fresh.json"), JSON.stringify(elevCache));
   finalReport.durationMs = Date.now() - started;
 

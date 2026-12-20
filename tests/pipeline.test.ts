@@ -99,6 +99,10 @@ describe("photo gate", () => {
     expect(p?.credit).toBe("Someone · CC BY-SA 4.0");
     expect(p?.url).toContain("Special:FilePath");
   });
+  it("ignores Commons meta categories but rejects sign/map categories", async () => {
+    expect(await vetCommonsFile(meta({ Categories: { value: "Media with locations|Pages with maps|Makhtesh Ramon" } }), "Ramon crater view.jpg")).not.toBeNull();
+    expect(await vetCommonsFile(meta({ Categories: { value: "Trail signs in Israel" } }), "IMG_1.jpg")).toBeNull();
+  });
   it("rejects signs, maps and plaques by name or description", async () => {
     expect(await vetCommonsFile(meta({}), "Trail sign Golan.jpg")).toBeNull();
     expect(await vetCommonsFile(meta({}), "Israel National Trail map.jpg")).toBeNull();

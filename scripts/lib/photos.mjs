@@ -1,6 +1,11 @@
 // Photo-quality gate: licence, type, resolution and relevance — Wikimedia Commons only.
 const REJECT =
   /(sign|signpost|שלט|map|מפה|memorial|אנדרטה|monument|plaque|לוח|board|panel|poster|כרזה|logo|סמל|emblem|סימון|marking|blaze|diagram|locator|location|chart|screenshot|stamp|בול|coat[_ ]of[_ ]arms|flag|דגל|building|city[_ ]?hall|עירייה|portrait)/i;
+// Categories are checked with a narrower rule: Commons adds meta categories such as
+// "Media with locations" or "Pages with maps" to ordinary landscape photos.
+const REJECT_CAT = /(^|\|)\s*(signs|road signs|trail signs|signposts|maps|maps of|plaques|memorials|monuments|memorial plaques|logos|flags|coats of arms|diagrams|information boards)\b/i;
+export const rejections = {};
+const no = (why) => ((rejections[why] = (rejections[why] || 0) + 1), null);
 const LICENCE_OK = /^(cc[ -]?by(-sa)?|cc0|public domain|pd)/i;
 const strip = (h) => String(h || "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
 
@@ -14,7 +19,8 @@ export function filePath(file, width) {
  */
 export async function vetCommonsFile(getJson, file, { minWidth = 900 } = {}) {
   const name = file.replace(/^(File|קובץ|Image):/i, "").replace(/ /g, "_");
-  if (!/\.(jpe?g|webp)$/i.test(name) || REJECT.test(name)) return null;
+  if (!/\.(jpe?g|webp)$/i.test(name)) return no("type");
+  if (REJECT.test(name.replace(/_/g, " "))) return no("name");
   let page;
   try {
     const meta = await getJson(
@@ -22,17 +28,19 @@ export async function vetCommonsFile(getJson, file, { minWidth = 900 } = {}) {
     );
     page = Object.values(meta.query?.pages ?? {})[0];
   } catch {
-    return null;
+    return no("request");
   }
   const info = page?.imageinfo?.[0];
-  if (!info || page.missing !== undefined) return null;
+  if (!info) return no("missing");
   const md = info.extmetadata || {};
   const licence = strip(md.LicenseShortName?.value);
-  const desc = `${strip(md.ImageDescription?.value)} ${strip(md.ObjectName?.value)} ${strip(md.Categories?.value)}`;
-  if (!LICENCE_OK.test(licence)) return null;
-  if (!/image\/(jpeg|webp)/.test(info.mime || "")) return null;
-  if ((info.width || 0) < minWidth || (info.height || 0) < minWidth * 0.5) return null;
-  if (REJECT.test(desc.slice(0, 600))) return null;
+  const desc = `${strip(md.ImageDescription?.value)} ${strip(md.ObjectName?.value)}`;
+  const cats = strip(md.Categories?.value);
+  if (!LICENCE_OK.test(licence)) return no(`licence:${licence.slice(0, 20)}`);
+  if (!/image\/(jpeg|webp)/.test(info.mime || "")) return no("mime");
+  if ((info.width || 0) < minWidth || (info.height || 0) < minWidth * 0.5) return no("small");
+  if (REJECT.test(desc.slice(0, 400))) return no("description");
+  if (REJECT_CAT.test(cats)) return no("category");
   const artist = strip(md.Artist?.value).replace(/^Own work\s*/i, "").slice(0, 60);
   return {
     url: filePath(name, 1280),
