@@ -19,6 +19,7 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
+import { XMLParser } from "fast-xml-parser";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const OUT_DIR = path.join(ROOT, "public", "data");
@@ -39,6 +40,27 @@ out body;
 const geomQuery = (id) => `[out:json][timeout:120];rel(${id});out geom;`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Some Overpass mirrors answer in OSM XML even when JSON is requested; normalise to the JSON shape.
+const xml = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "", isArray: (n) => ["relation", "member", "nd", "tag", "way", "node"].includes(n) });
+function fromXml(text) {
+  if (!text.trimStart().startsWith("<")) return null;
+  const doc = xml.parse(text)?.osm;
+  if (!doc) return null;
+  const remark = typeof doc.remark === "string" ? doc.remark : undefined;
+  const elements = (doc.relation || []).map((r) => ({
+    type: "relation",
+    id: Number(r.id),
+    tags: Object.fromEntries((r.tag || []).map((t) => [t.k, t.v])),
+    members: (r.member || []).map((m) => ({
+      type: m.type,
+      ref: Number(m.ref),
+      role: m.role ?? "",
+      ...(m.nd ? { geometry: m.nd.map((n) => ({ lat: Number(n.lat), lon: Number(n.lon) })) } : {}),
+    })),
+  }));
+  return { elements, remark };
+}
+
 async function overpass(query, { attempts = 2, timeoutMs = 200_000 } = {}) {
   let lastErr;
   for (const url of ENDPOINTS) {
@@ -48,8 +70,8 @@ async function overpass(query, { attempts = 2, timeoutMs = 200_000 } = {}) {
         const timer = setTimeout(() => ctrl.abort(), timeoutMs);
         const res = await fetch(url, {
           method: "POST",
-          body: new URLSearchParams({ data: query }),
-          headers: { "User-Agent": "el-borot-hamayim-ingest/1.1 (github.com/ofriimor/el-borot-hamayim)", Accept: "application/json" },
+          body: "data=" + encodeURIComponent(query),
+          headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "User-Agent": "el-borot-hamayim-ingest/1.1 (github.com/ofriimor/el-borot-hamayim)", Accept: "application/json" },
           signal: ctrl.signal,
         });
         clearTimeout(timer);
@@ -59,8 +81,8 @@ async function overpass(query, { attempts = 2, timeoutMs = 200_000 } = {}) {
         try {
           json = JSON.parse(text);
         } catch {
-          const remark = text.match(/<remark>([\s\S]*?)<\/remark>/)?.[1] || text.match(/<p[^>]*>([\s\S]*?)<\/p>/)?.[1] || text.slice(0, 160);
-          throw new Error(`${url} -> non-JSON: ${remark.replace(/\s+/g, " ").trim().slice(0, 200)}`);
+          json = fromXml(text);
+          if (!json) throw new Error(`${url} -> unreadable response: ${text.replace(/\s+/g, " ").slice(0, 200)}`);
         }
         if (json.remark && /error|timed out|memory/i.test(json.remark)) throw new Error(`${url} -> ${json.remark.slice(0, 200)}`);
         if (!Array.isArray(json.elements)) throw new Error(`${url} -> no elements`);
