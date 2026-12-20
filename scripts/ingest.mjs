@@ -20,6 +20,9 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { XMLParser } from "fast-xml-parser";
+import { createDem } from "./lib/dem.mjs";
+import { DEM_SOURCE } from "./lib/elevation-core.mjs";
+import { addElevation, splitAtBoundaries } from "./lib/enrich.mjs";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const OUT_DIR = path.join(ROOT, "public", "data");
@@ -548,7 +551,7 @@ async function main() {
     trails.push({
       id: c.id, nameHe: c.nameHe, nameEn: c.nameEn, kind: c.kind, curated: true,
       region: geo.bbox ? regionOf(geo.bbox) : null,
-      official: { ...c.official, segments: undefined },
+      official: { ...c.official, segments: undefined, segmentBoundaries: undefined },
       sources: c.sources, safety: c.safety ?? null,
       osm, computedKm: geo.computedKm, bbox: geo.bbox, lines: geo.lines,
       segmentsNote: c.official.segmentsNote ?? null,
@@ -612,6 +615,29 @@ async function main() {
     finalReport = { ...snapshot.report, servedFromSnapshot: true, lastAttempt: { at: report.generatedAt, error: report.error, routes: report.routes } };
   }
   for (const t of finalTrails) t.start = t.lines?.[0]?.[0] ?? null;
+
+  // Official segments without their own geometry: cut the trail line at catalogued boundary points.
+  finalReport.segmentSplits = {};
+  for (const c of CATALOG.trails) {
+    const t = finalTrails.find((x) => x.id === c.id);
+    const note = t && splitAtBoundaries(t, c.official.segmentBoundaries);
+    if (note) {
+      finalReport.segmentSplits[c.id] = note;
+      console.log(`[ingest] ${c.id}: ${note}`);
+    }
+  }
+  finalReport.segmentsWithGeometry = finalTrails.reduce((a, t) => a + t.segments.filter((s) => s.lines.length).length, 0);
+
+  // Climb, descent and profile from a terrain model (labelled "computed" in the app).
+  try {
+    const dem = createDem({ cacheDir: path.join(ROOT, ".cache", "dem") });
+    const counts = await addElevation(finalTrails, dem, (m) => console.warn(`[ingest] ${m}`));
+    finalReport.elevation = { source: DEM_SOURCE, ...counts, tiles: dem.tiles(), tileFailures: dem.failures() };
+    console.log(`[ingest] elevation: ${counts.trails} trails, ${counts.segments} segments, ${dem.tiles()} tiles`);
+  } catch (e) {
+    finalReport.elevation = { source: DEM_SOURCE, error: String(e?.message || e) };
+    console.warn(`[ingest] elevation skipped: ${e?.message || e}`);
+  }
 
   // 3) Every other named, marked hiking route in Israel — point + metadata; geometry loads on demand in the app.
   const mainOsmIds = new Set();

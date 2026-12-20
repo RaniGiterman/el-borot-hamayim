@@ -13,6 +13,16 @@ export type Region =
 export type Line = [number, number][];
 export type BBox = [number, number, number, number];
 
+/** Computed from a terrain model at import time (never official). */
+export interface Elevation {
+  gainM: number;
+  lossM: number;
+  minM: number;
+  maxM: number;
+  /** [km from start, metres]; null on a whole-trail segment (the trail carries it). */
+  profile: [number, number][] | null;
+}
+
 export interface Source {
   label: string;
   url: string;
@@ -28,7 +38,9 @@ export interface Segment {
   computedKm: number | null;
   lines: Line[];
   bbox: BBox | null;
-  geometrySource: "osm-relation" | "osm-child-relation" | "demo" | null;
+  /** split-at-boundaries: cut from the trail line at catalogued points — approximate. */
+  geometrySource: "osm-relation" | "osm-child-relation" | "split-at-boundaries" | "demo" | null;
+  elevation?: Elevation | null;
 }
 
 export interface Official {
@@ -72,6 +84,7 @@ export interface Trail {
   lazy?: boolean;
   /** Trail marking colour from OSM (red, blue, green, black…). */
   colour?: string | null;
+  elevation?: Elevation | null;
 }
 
 export interface Photo {

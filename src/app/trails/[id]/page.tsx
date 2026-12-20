@@ -4,6 +4,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { difficultyText, EmptyState, ProgressBar, regionText, TrailArt, TrailMap } from "@/components/bits";
 import { Backpack } from "@/components/brand";
+import ElevationProfile from "@/components/ElevationProfile";
 import type { MapSelection } from "@/components/TrailMap";
 import { toggleSegment } from "@/lib/completion";
 import { useProgress, useTrailData } from "@/lib/data";
@@ -47,6 +48,9 @@ export default function TrailPage() {
   const earned = trail.segments.reduce((a, s) => a + (progress.firstCompletion.get(s.id)?.points ?? 0), 0);
   const single = trail.segments.length === 1;
   const singleDone = single && progress.completedSegments.has(trail.segments[0].id);
+  const selSeg = !single ? trail.segments.find((s) => s.id === sel.segmentId && s.elevation?.profile) : undefined;
+  const elev = selSeg?.elevation ?? trail.elevation ?? null;
+  const approxSegments = trail.segments.some((s) => s.geometrySource === "split-at-boundaries");
 
   function toggle(segId: string) {
     const r = toggleSegment(segId);
@@ -101,6 +105,36 @@ export default function TrailPage() {
           </div>
         </section>
 
+        {elev?.profile && (
+          <section className="mt-8" aria-labelledby="elev-h">
+            <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+              <h2 id="elev-h" className="text-[1.6rem] text-slate">
+                פרופיל גובה
+                {selSeg && <span className="text-[1.05rem] text-mute"> · מקטע {selSeg.n}</span>}
+              </h2>
+              {selSeg && (
+                <button className="chip" onClick={() => setSel({ trailId: null, segmentId: null })}>
+                  כל השביל
+                </button>
+              )}
+            </div>
+            <div className="mt-3 glass rounded-[26px] p-5">
+              <div className="grid grid-cols-3 gap-4">
+                <Stat label="עלייה מצטברת" value={metres(elev.gainM)} unit="מ׳" />
+                <Stat label="ירידה מצטברת" value={metres(elev.lossM)} unit="מ׳" />
+                <Stat label="נמוך – גבוה" value={<span dir="ltr" className="whitespace-nowrap">{`${metres(elev.minM)} – ${metres(elev.maxM)}`}</span>} unit="מ׳" small />
+              </div>
+              <div className="mt-4">
+                <ElevationProfile profile={elev.profile} label={`פרופיל גובה${selSeg ? ` של מקטע ${selSeg.n}` : ""}: מ-${elev.minM} עד ${elev.maxM} מטר`} />
+              </div>
+              <p className="mt-3 text-[12px] text-faint">
+                מחושב ממודל גובה (SRTM). העלייה והירידה נמדדו בכיוון קו השביל; בהליכה בכיוון ההפוך הן מתחלפות.
+                {o.elevationGainM != null && ` לפי המקור הרשמי: עלייה של ${metres(o.elevationGainM)} מ׳.`}
+              </p>
+            </div>
+          </section>
+        )}
+
         {!single && (
           <section className="mt-8">
             <h2 className="text-[1.6rem] text-slate">המקטעים</h2>
@@ -115,7 +149,13 @@ export default function TrailPage() {
                     <button className="min-w-0 flex-1 text-start" onClick={() => s.lines.length && setSel({ trailId: trail.id, segmentId: s.id })}>
                       <div className="truncate text-[15.5px] font-semibold text-ink">{s.nameHe}</div>
                       <div className="mt-0.5 text-[13px] text-mute">
-                        {[sk != null ? `${formatKm(sk)} ק״מ` : null, segmentDifficulty(s, trail) ? difficultyText(segmentDifficulty(s, trail)) : null].filter(Boolean).join(" · ")}
+                        {[
+                          sk != null ? `${formatKm(sk)} ק״מ` : null,
+                          s.elevation ? `↑${metres(s.elevation.gainM)} ↓${metres(s.elevation.lossM)} מ׳` : null,
+                          segmentDifficulty(s, trail) ? difficultyText(segmentDifficulty(s, trail)) : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
                       </div>
                     </button>
                     {sc > 0 && (
@@ -136,6 +176,9 @@ export default function TrailPage() {
                 );
               })}
             </ol>
+            {approxSegments && (
+              <p className="mt-3 text-[12px] text-faint">קווי המקטעים ומספרי הגובה שלהם משוערים: קו השביל נחתך בנקודה הקרובה לסוף כל מקטע לפי הרשימה הרשמית.</p>
+            )}
           </section>
         )}
 
@@ -151,7 +194,10 @@ export default function TrailPage() {
   );
 }
 
-function Stat({ label, value, unit, icon, small }: { label: string; value: string; unit?: string; icon?: boolean; small?: boolean }) {
+/** Whole metres with thousands separators; plain minus, no bidi marks (he-IL adds an RLM to negatives). */
+const metres = (v: number) => Math.round(v).toLocaleString("en-US");
+
+function Stat({ label, value, unit, icon, small }: { label: string; value: React.ReactNode; unit?: string; icon?: boolean; small?: boolean }) {
   return (
     <div className="min-w-0">
       <div className="text-[12px] font-bold text-mute">{label}</div>

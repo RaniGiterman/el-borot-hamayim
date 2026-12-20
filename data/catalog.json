@@ -139,7 +139,24 @@
             "difficulty": "easy"
           }
         ],
-        "segmentsNote": "13 מקטעים של 6–12 ק\"מ לפי האתר הרשמי. אורך כל מקטע בנפרד אינו מפורסם שם. דרגות הקושי לפי כיוון צפון→דרום כפי שמופיע באתר; היכן שלא פורסם — לא צוין."
+        "segmentsNote": "13 מקטעים של 6–12 ק\"מ לפי האתר הרשמי. אורך כל מקטע בנפרד אינו מפורסם שם. דרגות הקושי לפי כיוון צפון→דרום כפי שמופיע באתר; היכן שלא פורסם — לא צוין.",
+        "segmentBoundaries": {
+          "$comment": "Where each official segment ends, as OpenStreetMap features named in the official segment list. The ingest cuts the trail line at the point nearest each feature; segment lines made this way are labelled approximate in the app. Checked against the line on 2026-12-20: every point is within 0.7 km of it and they fall in segment order.",
+          "points": [
+            { "after": 1, "osm": "node/679427068", "lonLat": [35.76821, 33.24142], "label": "נבי יעפורי (סמוך לעמק יעפורי)" },
+            { "after": 2, "osm": "node/872016806", "lonLat": [35.77546, 33.18964], "label": "אנדרטת פלס\"ר 7" },
+            { "after": 3, "osm": "way/217746775", "lonLat": [35.77673, 33.14553], "label": "באב אל-הווא" },
+            { "after": 4, "osm": "relation/21217022", "lonLat": [35.7962, 33.09628], "label": "עין זיוון" },
+            { "after": 5, "osm": "node/705055744", "lonLat": [35.85044, 33.054], "label": "הר חוזק" },
+            { "after": 6, "osm": "way/924892663", "lonLat": [35.81244, 32.99787], "label": "חורבת חושניה" },
+            { "after": 7, "osm": "node/3112820622", "lonLat": [35.81956, 32.94496], "label": "אום א-דנאניר" },
+            { "after": 8, "osm": "node/2604848084", "lonLat": [35.77127, 32.89545], "label": "חניון דליות" },
+            { "after": 9, "osm": "node/4417950156", "lonLat": [35.73735, 32.84782], "label": "עין קשתות" },
+            { "after": 10, "osm": "node/1737676812", "lonLat": [35.66269, 32.81484], "label": "מצפה אופיר" },
+            { "after": 11, "osm": "node/4789823508", "lonLat": [35.69184, 32.76962], "label": "אמפי גולן" },
+            { "after": 12, "osm": "relation/21239404", "lonLat": [35.65561, 32.73635], "label": "מבוא חמה" }
+          ]
+        }
       },
       "sources": [
         {

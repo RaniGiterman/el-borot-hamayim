@@ -46,3 +46,6 @@ next-env.d.ts
 /public/qa-style.json
 /public/maplibre/
 /public/icons/
+
+# terrain tiles cached by the ingest
+/.cache/

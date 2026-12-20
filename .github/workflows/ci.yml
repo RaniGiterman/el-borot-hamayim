@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+
+      # Build without `npm run build`: its prebuild step runs the OSM import, which needs
+      # the public Overpass servers and can take up to 20 minutes. The app fetches its
+      # trail data at runtime, so the build itself doesn't need it.
+      - name: Build
+        run: |
+          node scripts/copy-maplibre.mjs
+          node scripts/icons.mjs
+          npx next build
+
+      # After the build, which writes next-env.d.ts.
+      - run: npm run typecheck
