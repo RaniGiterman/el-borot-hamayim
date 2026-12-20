@@ -119,16 +119,17 @@ export function blazeColour(t: Trail): string {
  */
 export function TrailArt({ t, className = "", credit = false, rounded = "" }: { t: Trail; className?: string; credit?: boolean; rounded?: string }) {
   const [broken, setBroken] = useState(false);
+  const pos = /\babsolute\b/.test(className) ? "" : "relative";
   if (t.photo && !broken)
     return (
-      <div className={`relative overflow-hidden bg-dune ${rounded} ${className}`}>
+      <div className={`${pos} overflow-hidden bg-dune ${rounded} ${className}`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={t.photo.url} alt={t.nameHe} loading="lazy" decoding="async" onError={() => setBroken(true)} className="absolute inset-0 h-full w-full object-cover" />
         {credit && <span className="absolute bottom-1.5 left-2 max-w-[70%] truncate text-[9px] text-white/75 drop-shadow">© {t.photo.credit}</span>}
       </div>
     );
   return (
-    <div className={`relative overflow-hidden bg-sand grid place-items-center ${rounded} ${className}`} aria-hidden="true">
+    <div className={`${pos} overflow-hidden bg-sand grid place-items-center ${rounded} ${className}`} aria-hidden="true">
       <span className="blaze block h-[42%] max-h-24 aspect-[3/2] rounded-[22%] shadow-[0_4px_14px_rgba(31,42,46,.18)]" style={{ ["--blaze" as string]: blazeColour(t) }} />
     </div>
   );

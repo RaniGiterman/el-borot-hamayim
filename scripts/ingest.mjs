@@ -299,10 +299,11 @@ function photoTags(t = {}) {
   return Object.keys(o).length ? o : undefined;
 }
 
+/** Scaled image via Special:FilePath — never upscales, so it can't break on small originals. */
 function commonsThumb(url, width = 1280) {
-  const m = url.match(/^https?:\/\/upload\.wikimedia\.org\/wikipedia\/commons\/(?!thumb\/)([0-9a-f])\/([0-9a-f]{2})\/([^/?#]+)$/);
-  if (!m) return url.startsWith("https://upload.wikimedia.org/") ? url : null;
-  return `https://upload.wikimedia.org/wikipedia/commons/thumb/${m[1]}/${m[2]}/${m[3]}/${width}px-${m[3]}`;
+  const m = url.match(/^https?:\/\/upload\.wikimedia\.org\/wikipedia\/commons\/(?:thumb\/)?[0-9a-f]\/[0-9a-f]{2}\/([^/?#]+)/);
+  if (!m) return null;
+  return `https://commons.wikimedia.org/wiki/Special:FilePath/${m[1]}?width=${width}`;
 }
 
 function photoFromTags(t = {}) {
