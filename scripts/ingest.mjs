@@ -28,37 +28,47 @@ const ENDPOINTS = (process.env.OVERPASS_URLS ||
   "https://overpass-api.de/api/interpreter,https://overpass.kumi.systems/api/interpreter,https://overpass.private.coffee/api/interpreter")
   .split(",");
 
-const QUERY = `
-[out:json][timeout:240];
+const STRUCTURE_QUERY = `
+[out:json][timeout:180];
 area["ISO3166-1"="IL"][admin_level=2]->.il;
 rel(area.il)["type"~"^(route|superroute)$"]["route"~"^(hiking|foot)$"]["network"~"^(nwn|rwn|iwn)$"]->.top;
 rel(r.top)->.kids;
 (.top; .kids;);
-out geom;
+out body;
 `;
+const geomQuery = (id) => `[out:json][timeout:120];rel(${id});out geom;`;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function fetchOverpass() {
+async function overpass(query, { attempts = 2, timeoutMs = 200_000 } = {}) {
   let lastErr;
   for (const url of ENDPOINTS) {
-    for (let attempt = 0; attempt < 2; attempt++) {
+    for (let attempt = 0; attempt < attempts; attempt++) {
       try {
         const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 280_000);
+        const timer = setTimeout(() => ctrl.abort(), timeoutMs);
         const res = await fetch(url, {
           method: "POST",
-          body: new URLSearchParams({ data: QUERY }),
-          headers: { "User-Agent": "el-borot-hamayim-ingest/1.0 (github.com/ofriimor/el-borot-hamayim)" },
+          body: new URLSearchParams({ data: query }),
+          headers: { "User-Agent": "el-borot-hamayim-ingest/1.1 (github.com/ofriimor/el-borot-hamayim)", Accept: "application/json" },
           signal: ctrl.signal,
         });
         clearTimeout(timer);
-        if (!res.ok) throw new Error(`${url} -> HTTP ${res.status}`);
-        const json = await res.json();
+        const text = await res.text();
+        if (!res.ok) throw new Error(`${url} -> HTTP ${res.status}: ${text.replace(/\s+/g, " ").slice(0, 160)}`);
+        let json;
+        try {
+          json = JSON.parse(text);
+        } catch {
+          const remark = text.match(/<remark>([\s\S]*?)<\/remark>/)?.[1] || text.match(/<p[^>]*>([\s\S]*?)<\/p>/)?.[1] || text.slice(0, 160);
+          throw new Error(`${url} -> non-JSON: ${remark.replace(/\s+/g, " ").trim().slice(0, 200)}`);
+        }
+        if (json.remark && /error|timed out|memory/i.test(json.remark)) throw new Error(`${url} -> ${json.remark.slice(0, 200)}`);
         if (!Array.isArray(json.elements)) throw new Error(`${url} -> no elements`);
         return { json, url };
       } catch (e) {
         lastErr = e;
         console.warn(`[ingest] ${e.message}`);
-        await new Promise((r) => setTimeout(r, 4000));
+        await sleep(3000 * (attempt + 1));
       }
     }
   }
@@ -148,8 +158,10 @@ function regionOf(b) {
 }
 
 // ---------- processing ----------
+let GEOM = new Map();
 function relLines(rel) {
-  const ways = (rel.members || [])
+  const g = GEOM.get(rel.id) || rel;
+  const ways = (g.members || [])
     .filter((m) => m.type === "way" && Array.isArray(m.geometry))
     .map((m) => m.geometry.map((g) => [g.lon, g.lat]));
   return chain(ways);
@@ -182,15 +194,32 @@ async function main() {
   };
 
   let elements = [];
+  const geomById = new Map();
   try {
-    const { json, url } = await fetchOverpass();
+    const { json, url } = await overpass(STRUCTURE_QUERY, { attempts: 3 });
     elements = json.elements.filter((e) => e.type === "relation");
     report.endpoint = url;
-    report.ok = true;
+    // Fetch geometry one relation at a time: small queries survive busy servers.
+    const needGeom = elements.filter((e) => (e.members || []).some((m) => m.type === "way"));
+    let failed = 0;
+    for (const e of needGeom) {
+      try {
+        const { json: g } = await overpass(geomQuery(e.id), { attempts: 2, timeoutMs: 130_000 });
+        const rel = g.elements.find((x) => x.type === "relation" && x.id === e.id);
+        if (rel) geomById.set(e.id, rel);
+      } catch {
+        failed++;
+      }
+      await sleep(400);
+    }
+    report.geometryFailures = failed;
+    report.ok = geomById.size > 0;
+    if (!report.ok) report.error = "structure fetched but no geometry could be downloaded";
   } catch (e) {
     report.error = String(e?.message || e);
   }
   report.osmRelations = elements.length;
+  GEOM = geomById;
 
   const byId = new Map(elements.map((e) => [e.id, e]));
   const childIds = new Set();
